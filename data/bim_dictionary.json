@@ -1,0 +1,35 @@
+{
+  "version": "0.1-sample",
+  "entries": [
+    {
+      "id": "terima_kasih",
+      "label_ms": "Terima kasih",
+      "category": "courtesy",
+      "preview_asset": "assets/sign_previews/terima_kasih.gif"
+    },
+    {
+      "id": "sama_sama",
+      "label_ms": "Sama-sama",
+      "category": "courtesy",
+      "preview_asset": "assets/sign_previews/sama_sama.gif"
+    },
+    {
+      "id": "tolong",
+      "label_ms": "Tolong",
+      "category": "assistance",
+      "preview_asset": "assets/sign_previews/tolong.gif"
+    },
+    {
+      "id": "selamat_pagi",
+      "label_ms": "Selamat pagi",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/selamat_pagi.gif"
+    },
+    {
+      "id": "maaf",
+      "label_ms": "Maaf",
+      "category": "courtesy",
+      "preview_asset": "assets/sign_previews/maaf.gif"
+    }
+  ]
+}

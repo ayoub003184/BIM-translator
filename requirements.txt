@@ -1,0 +1,14 @@
+# Team 2 / shared environment - Python 3.11
+# Versions pinned so every computer (Windows, Apple Silicon Mac) installs the same set.
+# Items marked "agree with Team 1" are pending confirmation with Team 1.
+
+mediapipe==0.10.21            # last versions with mp.solutions.holistic; agree with Team 1
+tensorflow==2.19.1            # newest TF compatible with mediapipe 0.10.21 (protobuf <5); agree with Team 1
+keras==3.15.1                 # agree with Team 1
+numpy==1.26.4
+protobuf==4.25.9
+opencv-contrib-python==4.11.0.86   # installed by mediapipe; do NOT also install opencv-python
+scikit-learn==1.9.1
+PyQt6==6.9.1                  # supports macOS 11+ and Windows
+pyttsx3==2.99
+pytest
