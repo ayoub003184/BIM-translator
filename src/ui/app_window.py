@@ -3,6 +3,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QMainWindow,
                              QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
+from src.audio.tts_engine import TTSEngine
 from src.ui.translation_view import TranslationView
 from src.utils.model_adapter import DummyModelAdapter, ModelAdapter, ModelLoadError
 
@@ -44,9 +45,10 @@ class AppWindow(QMainWindow):
         self.resize(1000, 760)
 
         self.adapter, model_status = create_model_adapter()
+        self.tts = TTSEngine()
 
         # Pages. Quiz and Practice are placeholders until C's views are ready.
-        self.translation_view = TranslationView(self.adapter, model_status)
+        self.translation_view = TranslationView(self.adapter, self.tts, model_status)
         self.quiz_page = self._placeholder("Quiz — coming soon")
         self.practice_page = self._placeholder("Live practice — coming soon")
 
@@ -89,6 +91,7 @@ class AppWindow(QMainWindow):
         return label
 
     def closeEvent(self, event) -> None:
-        """Release the camera and worker threads before the window closes."""
+        """Release the camera, worker threads and speech before the window closes."""
         self.translation_view.stop_camera()
+        self.tts.shutdown()
         super().closeEvent(event)

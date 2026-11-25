@@ -1,17 +1,19 @@
-"""Live translation screen: camera preview, subtitle and model status."""
+"""Live translation screen: camera preview, subtitle, speech and model status."""
 import cv2
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QImage, QPixmap
-from PyQt6.QtWidgets import QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (QCheckBox, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
+                             QWidget)
 
 from src.vision.camera_worker import CameraWorker
 from src.vision.prediction_worker import PredictionWorker
 
 
 class TranslationView(QWidget):
-    def __init__(self, adapter, model_status: str = "", parent=None):
+    def __init__(self, adapter, tts, model_status: str = "", parent=None):
         super().__init__(parent)
         self.adapter = adapter
+        self.tts = tts
         self.worker: CameraWorker | None = None
         self.prediction_worker: PredictionWorker | None = None
 
@@ -36,6 +38,11 @@ class TranslationView(QWidget):
         self.model_status_label = QLabel(model_status)
         self.model_status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
+        # Speech is optional: the user can turn it off; disabled if no voice works.
+        self.speech_checkbox = QCheckBox(f"Speak subtitles ({tts.status})")
+        self.speech_checkbox.setChecked(tts.available)
+        self.speech_checkbox.setEnabled(tts.available)
+
         self.status_label = QLabel("")
         self.start_button = QPushButton("Start camera")
         self.start_button.clicked.connect(self.toggle_camera)
@@ -45,6 +52,7 @@ class TranslationView(QWidget):
         layout.addWidget(self.subtitle_label)
         layout.addWidget(self.detail_label)
         layout.addWidget(self.model_status_label)
+        layout.addWidget(self.speech_checkbox, alignment=Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.status_label)
         layout.addWidget(self.start_button)
 
@@ -98,8 +106,11 @@ class TranslationView(QWidget):
     def show_prediction(self, prediction) -> None:
         self.detail_label.setText(
             f"Top guess: {prediction.label_ms} ({prediction.confidence:.0%})")
-        if prediction.is_stable:
+        # Speak only when a new stable phrase appears, not on every prediction.
+        if prediction.is_stable and prediction.label_ms != self.subtitle_label.text():
             self.subtitle_label.setText(prediction.label_ms)
+            if self.speech_checkbox.isChecked():
+                self.tts.speak(prediction.label_ms)
 
     def show_error(self, message: str) -> None:
         self.status_label.setText(f"⚠ {message}")
