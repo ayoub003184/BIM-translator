@@ -1,6 +1,30 @@
 {
-  "version": "0.1-sample",
+  "version": "1.0",
   "entries": [
+    {
+      "id": "hi",
+      "label_ms": "Hai",
+      "category": "greetings",
+      "preview_asset": "assets/sign_previews/hi.gif"
+    },
+    {
+      "id": "selamat_pagi",
+      "label_ms": "Selamat pagi",
+      "category": "greetings",
+      "preview_asset": "assets/sign_previews/selamat_pagi.gif"
+    },
+    {
+      "id": "apa_khabar",
+      "label_ms": "Apa khabar",
+      "category": "greetings",
+      "preview_asset": "assets/sign_previews/apa_khabar.gif"
+    },
+    {
+      "id": "khabar_baik",
+      "label_ms": "Khabar baik",
+      "category": "greetings",
+      "preview_asset": "assets/sign_previews/khabar_baik.gif"
+    },
     {
       "id": "terima_kasih",
       "label_ms": "Terima kasih",
@@ -8,10 +32,52 @@
       "preview_asset": "assets/sign_previews/terima_kasih.gif"
     },
     {
-      "id": "sama_sama",
-      "label_ms": "Sama-sama",
+      "id": "baik",
+      "label_ms": "Baik",
       "category": "courtesy",
-      "preview_asset": "assets/sign_previews/sama_sama.gif"
+      "preview_asset": "assets/sign_previews/baik.gif"
+    },
+    {
+      "id": "boleh",
+      "label_ms": "Boleh",
+      "category": "courtesy",
+      "preview_asset": "assets/sign_previews/boleh.gif"
+    },
+    {
+      "id": "jangan",
+      "label_ms": "Jangan",
+      "category": "courtesy",
+      "preview_asset": "assets/sign_previews/jangan.gif"
+    },
+    {
+      "id": "air",
+      "label_ms": "Air",
+      "category": "common_needs",
+      "preview_asset": "assets/sign_previews/air.gif"
+    },
+    {
+      "id": "makan",
+      "label_ms": "Makan",
+      "category": "common_needs",
+      "preview_asset": "assets/sign_previews/makan.gif"
+    },
+    {
+      "id": "minum",
+      "label_ms": "Minum",
+      "category": "common_needs",
+      "preview_asset": "assets/sign_previews/minum.gif"
+    },
+    {
+      "id": "tandas",
+      "label_ms": "Tandas",
+      "category": "common_needs",
+      "preview_asset": "assets/sign_previews/tandas.gif"
+    },
+    {
+      "id": "tidur",
+      "label_ms": "Tidur",
+      "category": "common_needs",
+      "preview_asset": "assets/sign_previews/tidur.gif"
     },
     {
       "id": "tolong",
@@ -20,16 +86,70 @@
       "preview_asset": "assets/sign_previews/tolong.gif"
     },
     {
-      "id": "selamat_pagi",
-      "label_ms": "Selamat pagi",
-      "category": "greeting",
-      "preview_asset": "assets/sign_previews/selamat_pagi.gif"
+      "id": "hospital",
+      "label_ms": "Hospital",
+      "category": "assistance",
+      "preview_asset": "assets/sign_previews/hospital.gif"
     },
     {
-      "id": "maaf",
-      "label_ms": "Maaf",
-      "category": "courtesy",
-      "preview_asset": "assets/sign_previews/maaf.gif"
+      "id": "polis",
+      "label_ms": "Polis",
+      "category": "assistance",
+      "preview_asset": "assets/sign_previews/polis.gif"
+    },
+    {
+      "id": "masalah",
+      "label_ms": "Masalah",
+      "category": "assistance",
+      "preview_asset": "assets/sign_previews/masalah.gif"
+    },
+    {
+      "id": "saya",
+      "label_ms": "Saya",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/saya.gif"
+    },
+    {
+      "id": "awak",
+      "label_ms": "Awak",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/awak.gif"
+    },
+    {
+      "id": "nama",
+      "label_ms": "Nama",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/nama.gif"
+    },
+    {
+      "id": "apa",
+      "label_ms": "Apa",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/apa.gif"
+    },
+    {
+      "id": "mana",
+      "label_ms": "Mana",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/mana.gif"
+    },
+    {
+      "id": "siapa",
+      "label_ms": "Siapa",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/siapa.gif"
+    },
+    {
+      "id": "suka",
+      "label_ms": "Suka",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/suka.gif"
+    },
+    {
+      "id": "pergi",
+      "label_ms": "Pergi",
+      "category": "daily_communication",
+      "preview_asset": "assets/sign_previews/pergi.gif"
     }
   ]
 }
