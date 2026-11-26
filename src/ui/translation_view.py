@@ -43,6 +43,11 @@ class TranslationView(QWidget):
         self.speech_checkbox.setChecked(tts.available)
         self.speech_checkbox.setEnabled(tts.available)
 
+        # Which landmark groups the extractor finds, and how fast it runs.
+        self.landmark_label = QLabel("")
+        self.landmark_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.extraction_fps = 0.0
+
         self.status_label = QLabel("")
         self.start_button = QPushButton("Start camera")
         self.start_button.clicked.connect(self.toggle_camera)
@@ -53,6 +58,7 @@ class TranslationView(QWidget):
         layout.addWidget(self.detail_label)
         layout.addWidget(self.model_status_label)
         layout.addWidget(self.speech_checkbox, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.landmark_label)
         layout.addWidget(self.status_label)
         layout.addWidget(self.start_button)
 
@@ -69,6 +75,8 @@ class TranslationView(QWidget):
         self.prediction_worker = PredictionWorker(self.adapter)
         self.prediction_worker.prediction_ready.connect(self.show_prediction)
         self.prediction_worker.error.connect(self.show_error)
+        self.prediction_worker.landmarks_ready.connect(self.show_landmarks)
+        self.prediction_worker.extraction_fps.connect(self._on_extraction_fps)
         self.prediction_worker.start()
 
         self.worker = CameraWorker()
@@ -112,6 +120,16 @@ class TranslationView(QWidget):
             if self.speech_checkbox.isChecked():
                 self.tts.speak(prediction.label_ms)
 
+    def show_landmarks(self, groups: dict) -> None:
+        names = (("pose", "Pose"), ("face", "Face"),
+                 ("left_hand", "Left hand"), ("right_hand", "Right hand"))
+        parts = [f"{label} {'✓' if groups.get(key) else '✗'}" for key, label in names]
+        parts.append(f"Extractor {self.extraction_fps:.0f} fps")
+        self.landmark_label.setText(" | ".join(parts))
+
+    def _on_extraction_fps(self, fps: float) -> None:
+        self.extraction_fps = fps
+
     def show_error(self, message: str) -> None:
         self.status_label.setText(f"⚠ {message}")
 
@@ -123,4 +141,5 @@ class TranslationView(QWidget):
         self.video_label.setText("Camera off")
         self.subtitle_label.setText("—")
         self.detail_label.setText("")
+        self.landmark_label.setText("")
         self.start_button.setText("Start camera")
