@@ -45,6 +45,7 @@ This is a temporary working table. Both teams use it to agree on shared values b
 | 15 | Environment | Python 3.11, tensorflow 2.19.1, keras 3.15.1, numpy 1.26.4, mediapipe 0.10.21 (see `requirements.txt`). The demo may run on a MacBook. | | ✅ yes | ❓ Open |
 | 16 | Size limit | Moodle limit is 20 MB. Keypoints (~650 MB for 25 glosses) go via drive link. The model and metadata must stay small. Weight budget? | | ✅ yes | ❓ Open |
 | 17 | Timeline | First loadable checkpoint and inference example: Day 3? Team 2 uses a dummy model with the same input and output until then. | | ✅ yes | ❓ Open |
+| 18 | Model package format | Team 2 adopts Team 1's format from `models/export_package.py` (bim_bilstm.keras, label_map.json, preprocessing.json, package_manifest.json). The app loads it with `load_model_package()` and preprocesses with `apply_preprocessing()`, so training and live inference share one implementation. | | ✅ yes | ❓ Open |
 
 ## Extra items
 
@@ -79,5 +80,5 @@ Write longer comments here, under the item number, with your team name. Example:
 | Date | Team | Change |
 |------|------|--------|
 | 2026-11-24 | Team 2 | First version: 17 items proposed by Team 2, waiting for Team 1 |
-| 2026-11-27 | Team 2 | #11 updated to match docs/dataset_summary.md (canonical_id naming) |
+| 2026-11-27 | Team 2 | #11 updated to match dataset summary; added #18 (adopt Team 1's package format) |
 | | | |
