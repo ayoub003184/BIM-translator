@@ -54,6 +54,7 @@ CAMERA_INDEX = 0                       # may differ per computer (e.g. a Mac wit
 CONFIDENCE_THRESHOLD = 0.80            # start value; tune on validation results
 STABILITY_WINDOW = 5                   # agree with Team 1
 STABILITY_MIN_AGREE = 4                # agree with Team 1
+PREDICT_EVERY_N_FRAMES = 5             # run the model on every Nth extracted frame
 
 # ---------------------------------------------- Speech, quiz and practice
 TTS_COOLDOWN_SEC = 3.0
