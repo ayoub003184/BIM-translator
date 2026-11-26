@@ -33,7 +33,7 @@ This is a temporary working table. Both teams use it to agree on shared values b
 |---|------|----------|--------|--------|--------|
 | 9 | 30-frame slicing | Non-empty clips are 5–712 frames, and 846 have fewer than 30. Team 1's `sequence_slicer.py` handles both padding and trimming. Team 2 uses it to convert the data. ETA? | | ✅ yes | ❓ Open |
 | 10 | Live window | At inference the app uses a rolling window of the **last 30 camera frames**. Is this consistent with how the slicer samples frames? Proposed buffer API: `SequenceBuffer` with `push(vector)`, `is_full()`, `get()` and `clear()`. Team 1 confirms or changes it. | | ✅ yes | ❓ Open |
-| 11 | File layout | `data/keypoints/raw/<id>/bimsign_<canonical_id>.npy`, e.g. `raw/terima_kasih/bimsign_terima_kasih_0001.npy`. float32, shape (30, 1662). Optional self-recorded files use `self_S1_<nn>.npy`, so public and self-recorded data stay distinguishable. | | ✅ yes | ❓ Open |
+| 11 | File layout | Public: `data/keypoints/raw/<id>/<canonical_id>.npy`, e.g. `raw/terima_kasih/terima_kasih_0001.npy`. Self-recorded: `raw/<id>/self_<signer>_<session>_<nn>.npy` + `self_recording_metadata.csv`. float32, shape (30, 1662). Keypoints are not committed to Git; delivered via a shared drive (see `docs/dataset_summary.md`). | | ✅ yes | ❓ Open |
 | 12 | Split | The dataset has **no signer or participant IDs**, and its 80/10/10 split is stratified by gloss only. Team 1 decides the split method. `RANDOM_SEED = 42`. All windows cut from the same clip stay in the same split, so near-duplicates don't leak. The limitation is recorded in the dataset summary. | | ✅ yes | ❓ Open |
 
 ## Model and runtime
@@ -79,4 +79,5 @@ Write longer comments here, under the item number, with your team name. Example:
 | Date | Team | Change |
 |------|------|--------|
 | 2026-11-24 | Team 2 | First version: 17 items proposed by Team 2, waiting for Team 1 |
+| 2026-11-27 | Team 2 | #11 updated to match docs/dataset_summary.md (canonical_id naming) |
 | | | |
