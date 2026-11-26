@@ -1,13 +1,16 @@
 """Model adapter: the only place the app talks to the model.
 
 Translation and practice both call predict(); neither loads the model itself.
-Until Team 1's model package arrives, the app uses DummyModelAdapter, which has
-the same interface and returns fake predictions so the UI can be built and tested.
+If Team 1's model package is missing or invalid, the app uses DummyModelAdapter,
+which has the same interface and returns fake predictions.
 """
+import hashlib
+import json
 import random
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -103,19 +106,107 @@ class DummyModelAdapter:
 
 
 class ModelAdapter:
-    """Loads Team 1's model package. Prediction is added once the package format
-    is agreed (ALIGNMENT #14); for now it only checks that the files exist."""
+    """Loads Team 1's model package and turns one sequence into a Prediction.
 
-    def __init__(self):
-        missing = [path for path in (config.MODEL_PATH, config.LABEL_MAP_PATH,
-                                     config.PREPROCESSING_PATH) if not path.exists()]
+    Package (ALIGNMENT #18, in config.MODEL_DIR):
+      - bim_bilstm.keras     the trained model
+      - label_map.json       {"classes": [vocabulary IDs in model output order]}
+      - preprocessing.json   model_version, sequence_length, feature_dim, ... , sha256
+    Any mismatch raises ModelLoadError, so the app falls back with a visible message
+    instead of predicting with the wrong settings.
+    """
+
+    def __init__(self, model_path=config.MODEL_PATH,
+                 label_map_path=config.LABEL_MAP_PATH,
+                 preprocessing_path=config.PREPROCESSING_PATH):
+        paths = (Path(model_path), Path(label_map_path), Path(preprocessing_path))
+        missing = [path.name for path in paths if not path.exists()]
         if missing:
-            names = ", ".join(path.name for path in missing)
-            raise ModelLoadError(f"Model files not found: {names}")
+            raise ModelLoadError(f"Model files not found: {', '.join(missing)}")
+        model_path, label_map_path, preprocessing_path = paths
+
+        self.metadata = _read_json(preprocessing_path)
+        self._check_metadata(model_path)
+        self.model_version = str(self.metadata.get("model_version", "unknown"))
+        self.class_ids, self.labels_ms = _read_label_map(label_map_path)
+        self.model = _load_keras_model(model_path)
+        self._check_model_shape()
         self.stability = StabilityFilter()
 
+    def _check_metadata(self, model_path: Path) -> None:
+        for key, expected in (("sequence_length", config.SEQUENCE_LENGTH),
+                              ("feature_dim", config.FEATURE_DIM)):
+            if self.metadata.get(key) != expected:
+                raise ModelLoadError(
+                    f"Model expects {key}={self.metadata.get(key)}, but config has {expected}.")
+        expected_sha = self.metadata.get("sha256")
+        if expected_sha and _sha256(model_path) != expected_sha:
+            raise ModelLoadError("Model file checksum does not match preprocessing.json.")
+
+    def _check_model_shape(self) -> None:
+        expected_in = (None, config.SEQUENCE_LENGTH, config.FEATURE_DIM)
+        expected_out = (None, len(self.class_ids))
+        if tuple(self.model.input_shape) != expected_in:
+            raise ModelLoadError(f"Model input {self.model.input_shape}, expected {expected_in}.")
+        if tuple(self.model.output_shape) != expected_out:
+            raise ModelLoadError(
+                f"Model output {self.model.output_shape}, expected {expected_out} "
+                "(one per class in label_map.json).")
+
     def predict(self, sequence: np.ndarray) -> Prediction:
-        raise NotImplementedError("Waiting for Team 1's model package (ALIGNMENT #14).")
+        check_sequence_shape(sequence)
+        batch = np.expand_dims(sequence.astype(np.float32, copy=False), axis=0)  # (1, 30, 1662)
+        probabilities = np.asarray(self.model(batch, training=False))[0]
+        class_index = int(np.argmax(probabilities))
+        confidence = float(probabilities[class_index])
+        return Prediction(
+            class_id=self.class_ids[class_index],
+            class_index=class_index,
+            label_ms=self.labels_ms[class_index],
+            confidence=confidence,
+            timestamp=time.time(),
+            is_stable=self.stability.update(class_index, confidence),
+        )
 
     def reset(self) -> None:
         self.stability.reset()
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        with path.open("r", encoding="utf-8") as file:
+            return json.load(file)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ModelLoadError(f"Cannot read {path.name}: {exc}") from exc
+
+
+def _read_label_map(path: Path) -> tuple[list[str], list[str]]:
+    """Class IDs in model output order, plus their Malay labels from the dictionary."""
+    classes = _read_json(path).get("classes")
+    if not isinstance(classes, list) or not classes:
+        raise ModelLoadError("label_map.json needs a non-empty 'classes' list.")
+    try:
+        from src.utils.vocabulary import load_vocabulary
+        labels = {entry["id"]: entry["label_ms"] for entry in load_vocabulary()}
+    except Exception as exc:
+        raise ModelLoadError(f"Cannot load the vocabulary: {exc}") from exc
+    unknown = [class_id for class_id in classes if class_id not in labels]
+    if unknown:
+        raise ModelLoadError(f"label_map.json has IDs not in the dictionary: {unknown}")
+    return list(classes), [labels[class_id] for class_id in classes]
+
+
+def _load_keras_model(path: Path):
+    try:
+        from tensorflow import keras
+        return keras.models.load_model(path, compile=False)
+    except Exception as exc:
+        raise ModelLoadError(f"Cannot load {path.name}: {exc}") from exc
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()

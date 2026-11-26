@@ -39,7 +39,7 @@ class PredictionWorker(QThread):
     extraction_fps = pyqtSignal(float)     # frames extracted per second
     error = pyqtSignal(str)
 
-    def __init__(self, adapter, predict_every: int = 5,
+    def __init__(self, adapter, predict_every: int = config.PREDICT_EVERY_N_FRAMES,
                  extractor_factory=default_extractor_factory, parent=None):
         super().__init__(parent)
         self.adapter = adapter

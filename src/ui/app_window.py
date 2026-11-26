@@ -27,7 +27,8 @@ def load_vocabulary_or_placeholder() -> tuple[list[dict], str]:
 def create_model_adapter():
     """Returns (adapter, status text). Falls back to the dummy model with a visible warning."""
     try:
-        return ModelAdapter(), "Model loaded"
+        adapter = ModelAdapter()
+        return adapter, f"Model {adapter.model_version} loaded"
     except ModelLoadError as exc:
         vocabulary, note = load_vocabulary_or_placeholder()
         status = f"⚠ Placeholder model, predictions are NOT real ({exc})"

@@ -54,3 +54,57 @@ def test_missing_model_raises_load_error():
         pytest.skip("A real model is present.")
     with pytest.raises(ModelLoadError):
         ModelAdapter()
+
+
+# --- Real ModelAdapter: built with Team 1's network, saved to a temporary package ---
+
+import hashlib
+import json
+
+from src.utils.vocabulary import get_class_ids
+
+
+def make_package(tmp_path, *, classes=None, feature_dim=None, sha256=None):
+    """Saves a small untrained model in Team 1's format plus label map and metadata."""
+    tf = pytest.importorskip("tensorflow")
+    from models.bim_bilstm import build_bim_bilstm
+
+    classes = classes or get_class_ids()
+    model = build_bim_bilstm(num_classes=len(classes), lstm_units=(8,), dense_units=(8,))
+    model_path = tmp_path / "bim_bilstm.keras"
+    model.save(model_path)
+    label_map_path = tmp_path / "label_map.json"
+    label_map_path.write_text(json.dumps({"classes": classes}), encoding="utf-8")
+    preprocessing = {
+        "model_version": "test",
+        "sequence_length": config.SEQUENCE_LENGTH,
+        "feature_dim": feature_dim or config.FEATURE_DIM,
+        "sha256": sha256 or hashlib.sha256(model_path.read_bytes()).hexdigest(),
+    }
+    preprocessing_path = tmp_path / "preprocessing.json"
+    preprocessing_path.write_text(json.dumps(preprocessing), encoding="utf-8")
+    return model_path, label_map_path, preprocessing_path
+
+
+def test_real_adapter_predicts_in_label_map_order(tmp_path):
+    adapter = ModelAdapter(*make_package(tmp_path))
+    prediction = adapter.predict(make_sequence())
+    assert adapter.model_version == "test"
+    assert prediction.class_id == get_class_ids()[prediction.class_index]
+    assert 0.0 <= prediction.confidence <= 1.0
+
+
+def test_real_adapter_rejects_wrong_feature_dim(tmp_path):
+    with pytest.raises(ModelLoadError):
+        ModelAdapter(*make_package(tmp_path, feature_dim=258))
+
+
+def test_real_adapter_rejects_unknown_class_id(tmp_path):
+    classes = get_class_ids()[:-1] + ["not_in_dictionary"]
+    with pytest.raises(ModelLoadError):
+        ModelAdapter(*make_package(tmp_path, classes=classes))
+
+
+def test_real_adapter_rejects_changed_model_file(tmp_path):
+    with pytest.raises(ModelLoadError):
+        ModelAdapter(*make_package(tmp_path, sha256="0" * 64))
