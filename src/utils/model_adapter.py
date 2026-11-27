@@ -4,8 +4,6 @@ Translation and practice both call predict(); neither loads the model itself.
 If Team 1's model package is missing or invalid, the app uses DummyModelAdapter,
 which has the same interface and returns fake predictions.
 """
-import hashlib
-import json
 import random
 import time
 from collections import deque
@@ -106,56 +104,44 @@ class DummyModelAdapter:
 
 
 class ModelAdapter:
-    """Loads Team 1's model package and turns one sequence into a Prediction.
+    """Loads Team 1's exported model package and turns one sequence into a Prediction.
 
-    Package (ALIGNMENT #18, in config.MODEL_DIR):
-      - bim_bilstm.keras     the trained model
-      - label_map.json       {"classes": [vocabulary IDs in model output order]}
-      - preprocessing.json   model_version, sequence_length, feature_dim, ... , sha256
-    Any mismatch raises ModelLoadError, so the app falls back with a visible message
-    instead of predicting with the wrong settings.
+    Uses Team 1's own loader and preprocessing (models/export_package.py), so the
+    app checks the package and normalizes input exactly as in training.
+    Any problem raises ModelLoadError, so the app falls back with a visible message.
     """
 
-    def __init__(self, model_path=config.MODEL_PATH,
-                 label_map_path=config.LABEL_MAP_PATH,
-                 preprocessing_path=config.PREPROCESSING_PATH):
-        paths = (Path(model_path), Path(label_map_path), Path(preprocessing_path))
-        missing = [path.name for path in paths if not path.exists()]
-        if missing:
-            raise ModelLoadError(f"Model files not found: {', '.join(missing)}")
-        model_path, label_map_path, preprocessing_path = paths
+    def __init__(self, package_dir=config.MODEL_DIR):
+        package_dir = Path(package_dir)
+        manifest = package_dir / "package_manifest.json"
+        if not manifest.exists():
+            raise ModelLoadError(f"Model package not found in {package_dir.name}/")
+        try:
+            from models.export_package import apply_preprocessing, load_model_package
+            model, label_map, preprocessing, manifest_data = load_model_package(
+                package_dir, dictionary_path=config.DICTIONARY_PATH)
+        except Exception as exc:
+            raise ModelLoadError(f"Cannot load the model package: {exc}") from exc
 
-        self.metadata = _read_json(preprocessing_path)
-        self._check_metadata(model_path)
-        self.model_version = str(self.metadata.get("model_version", "unknown"))
-        self.class_ids, self.labels_ms = _read_label_map(label_map_path)
-        self.model = _load_keras_model(model_path)
-        self._check_model_shape()
-        self.stability = StabilityFilter()
-
-    def _check_metadata(self, model_path: Path) -> None:
         for key, expected in (("sequence_length", config.SEQUENCE_LENGTH),
                               ("feature_dim", config.FEATURE_DIM)):
-            if self.metadata.get(key) != expected:
+            if int(preprocessing.get(key, -1)) != expected:
                 raise ModelLoadError(
-                    f"Model expects {key}={self.metadata.get(key)}, but config has {expected}.")
-        expected_sha = self.metadata.get("sha256")
-        if expected_sha and _sha256(model_path) != expected_sha:
-            raise ModelLoadError("Model file checksum does not match preprocessing.json.")
+                    f"Model expects {key}={preprocessing.get(key)}, but config has {expected}.")
 
-    def _check_model_shape(self) -> None:
-        expected_in = (None, config.SEQUENCE_LENGTH, config.FEATURE_DIM)
-        expected_out = (None, len(self.class_ids))
-        if tuple(self.model.input_shape) != expected_in:
-            raise ModelLoadError(f"Model input {self.model.input_shape}, expected {expected_in}.")
-        if tuple(self.model.output_shape) != expected_out:
-            raise ModelLoadError(
-                f"Model output {self.model.output_shape}, expected {expected_out} "
-                "(one per class in label_map.json).")
+        self.model = model
+        self.preprocessing = preprocessing
+        self._apply_preprocessing = apply_preprocessing
+        self.class_ids = list(label_map["index_to_id"])
+        self.labels_ms = list(label_map["index_to_label_ms"])
+        self.model_version = str(manifest_data.get("package_version", "unknown"))
+        self.stability = StabilityFilter()
 
     def predict(self, sequence: np.ndarray) -> Prediction:
         check_sequence_shape(sequence)
-        batch = np.expand_dims(sequence.astype(np.float32, copy=False), axis=0)  # (1, 30, 1662)
+        # Team 1's preprocessing: validates, adds the batch axis, applies normalization.
+        batch = self._apply_preprocessing(sequence.astype(np.float32, copy=False),
+                                          self.preprocessing, allow_single_sample=True)
         probabilities = np.asarray(self.model(batch, training=False))[0]
         class_index = int(np.argmax(probabilities))
         confidence = float(probabilities[class_index])
@@ -170,43 +156,3 @@ class ModelAdapter:
 
     def reset(self) -> None:
         self.stability.reset()
-
-
-def _read_json(path: Path) -> dict:
-    try:
-        with path.open("r", encoding="utf-8") as file:
-            return json.load(file)
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ModelLoadError(f"Cannot read {path.name}: {exc}") from exc
-
-
-def _read_label_map(path: Path) -> tuple[list[str], list[str]]:
-    """Class IDs in model output order, plus their Malay labels from the dictionary."""
-    classes = _read_json(path).get("classes")
-    if not isinstance(classes, list) or not classes:
-        raise ModelLoadError("label_map.json needs a non-empty 'classes' list.")
-    try:
-        from src.utils.vocabulary import load_vocabulary
-        labels = {entry["id"]: entry["label_ms"] for entry in load_vocabulary()}
-    except Exception as exc:
-        raise ModelLoadError(f"Cannot load the vocabulary: {exc}") from exc
-    unknown = [class_id for class_id in classes if class_id not in labels]
-    if unknown:
-        raise ModelLoadError(f"label_map.json has IDs not in the dictionary: {unknown}")
-    return list(classes), [labels[class_id] for class_id in classes]
-
-
-def _load_keras_model(path: Path):
-    try:
-        from tensorflow import keras
-        return keras.models.load_model(path, compile=False)
-    except Exception as exc:
-        raise ModelLoadError(f"Cannot load {path.name}: {exc}") from exc
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
