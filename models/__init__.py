@@ -1,4 +1,4 @@
-"""Model definitions and custom training/gradient utilities for BIM recognition."""
+"""Model definitions, custom training/gradient steps, and export utilities."""
 
 from models.bim_bilstm import (
     BiLSTMConfig,
@@ -9,13 +9,59 @@ from models.bim_bilstm import (
     validate_probability_output,
     validate_sequence_batch,
 )
+from models.export_package import (
+    DEFAULT_MAX_PACKAGE_MB,
+    PACKAGE_MANIFEST_FILENAME,
+    apply_preprocessing,
+    build_label_map_payload,
+    build_preprocessing_payload,
+    compute_file_sha256,
+    export_model_package,
+    load_model_package,
+    verify_model_package,
+)
+from models.inference_demo import predict_single_sequence
+from models.loss_and_gradients import (
+    TrainingConfig,
+    compute_balanced_class_weights,
+    compute_batch_accuracy,
+    compute_categorical_crossentropy,
+    compute_focal_loss,
+    compute_loss,
+    create_optimizer,
+    encode_one_hot_targets,
+    eval_step,
+    run_dummy_training_check,
+    train_step,
+)
 
 __all__ = [
     "BiLSTMConfig",
+    "DEFAULT_MAX_PACKAGE_MB",
+    "PACKAGE_MANIFEST_FILENAME",
+    "TrainingConfig",
+    "apply_preprocessing",
     "build_bim_bilstm",
+    "build_label_map_payload",
+    "build_preprocessing_payload",
+    "compute_balanced_class_weights",
+    "compute_batch_accuracy",
+    "compute_categorical_crossentropy",
+    "compute_file_sha256",
+    "compute_focal_loss",
+    "compute_loss",
+    "create_optimizer",
+    "encode_one_hot_targets",
     "estimate_model_size_mb",
+    "eval_step",
+    "export_model_package",
+    "load_model_package",
     "load_num_classes_from_dictionary",
+    "predict_single_sequence",
+    "run_dummy_training_check",
     "run_shape_self_check",
+    "train_step",
     "validate_probability_output",
     "validate_sequence_batch",
+    "verify_model_package",
 ]
