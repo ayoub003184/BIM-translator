@@ -15,6 +15,7 @@ from models.evaluate import (
     save_evaluation_artifacts,
 )
 from src.utils import config
+from src.utils.vocabulary import get_class_ids
 from src.utils.dataset_loader import (
     discover_clips_in_dir,
     generate_synthetic_dataset,
@@ -371,7 +372,7 @@ def test_generate_synthetic_dataset_matches_project_dictionary() -> None:
         feature_dim=16,
         seed=config.RANDOM_SEED,
     )
-    assert meta["num_classes"] == 25
+    assert meta["num_classes"] == len(get_class_ids(config.DICTIONARY_PATH)) == 117
     assert tr.X.shape[1:] == (10, 16)
     assert len(tr) > 0 and len(va) > 0 and len(te) > 0
     assert meta["split_report"]["leakage_check"]["leakage_free"] is True

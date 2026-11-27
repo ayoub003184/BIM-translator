@@ -94,6 +94,30 @@ def test_real_adapter_predicts_in_label_map_order(tmp_path):
     assert 0.0 <= prediction.confidence <= 1.0
 
 
+def test_real_adapter_accepts_canonical_export_label_map(tmp_path):
+    model_path, label_map_path, preprocessing_path = make_package(tmp_path)
+    classes = get_class_ids()
+    label_map_path.write_text(
+        json.dumps({"num_classes": len(classes), "index_to_id": classes}),
+        encoding="utf-8",
+    )
+    adapter = ModelAdapter(model_path, label_map_path, preprocessing_path)
+    assert adapter.class_ids == classes
+
+
+def test_real_adapter_loads_tuned_stability_settings(tmp_path):
+    model_path, label_map_path, preprocessing_path = make_package(tmp_path)
+    payload = json.loads(preprocessing_path.read_text(encoding="utf-8"))
+    payload.update(
+        {"confidence_threshold": 0.73, "stability_window": 6, "stability_min_agree": 5}
+    )
+    preprocessing_path.write_text(json.dumps(payload), encoding="utf-8")
+    adapter = ModelAdapter(model_path, label_map_path, preprocessing_path)
+    assert adapter.stability.threshold == pytest.approx(0.73)
+    assert adapter.stability.recent.maxlen == 6
+    assert adapter.stability.min_agree == 5
+
+
 def test_real_adapter_rejects_wrong_feature_dim(tmp_path):
     with pytest.raises(ModelLoadError):
         ModelAdapter(*make_package(tmp_path, feature_dim=258))

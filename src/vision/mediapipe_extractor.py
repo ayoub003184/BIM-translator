@@ -23,6 +23,68 @@ _GROUP_SPECS: dict[str, tuple[str, int, int, bool]] = {
     "right_hand": ("right_hand_landmarks", config.HAND_LANDMARKS, config.HAND_VALUES, False),
 }
 
+_UPPER_POSE_CONNECTIONS: tuple[tuple[int, int], ...] = (
+    (11, 12),
+    (11, 13),
+    (13, 15),
+    (12, 14),
+    (14, 16),
+)
+
+_HAND_CONNECTIONS: tuple[tuple[int, int], ...] = tuple(
+    mp.solutions.hands.HAND_CONNECTIONS
+)
+
+
+def draw_landmarks_on_frame(frame_bgr: np.ndarray, results: Any) -> np.ndarray:
+    """Return an annotated copy of ``frame_bgr`` showing arms and hands cleanly.
+
+    Skips the dense 468-point face mesh so the user's face stays unobstructed
+    while giving clear visual feedback on shoulder, arm, and finger tracking.
+    """
+    annotated = frame_bgr.copy()
+    if results is None or annotated.size == 0:
+        return annotated
+
+    height, width = annotated.shape[:2]
+
+    pose_lm = getattr(results, "pose_landmarks", None)
+    if pose_lm is not None and getattr(pose_lm, "landmark", None):
+        pts = pose_lm.landmark
+        for a, b in _UPPER_POSE_CONNECTIONS:
+            if a < len(pts) and b < len(pts):
+                pa, pb = pts[a], pts[b]
+                if getattr(pa, "visibility", 1.0) >= 0.35 and getattr(pb, "visibility", 1.0) >= 0.35:
+                    xa, ya = int(pa.x * width), int(pa.y * height)
+                    xb, yb = int(pb.x * width), int(pb.y * height)
+                    cv2.line(annotated, (xa, ya), (xb, yb), (250, 165, 96), 2, cv2.LINE_AA)
+
+    hand_specs = (
+        ("left_hand_landmarks", (235, 99, 37)),   # Royal blue #2563EB in BGR
+        ("right_hand_landmarks", (129, 185, 16)), # Emerald #10B981 in BGR
+    )
+    for attr_name, color_bgr in hand_specs:
+        hand_lm = getattr(results, attr_name, None)
+        if hand_lm is None or not getattr(hand_lm, "landmark", None):
+            continue
+        pts = hand_lm.landmark
+        pixel_pts = [(int(lm.x * width), int(lm.y * height)) for lm in pts]
+        for a, b in _HAND_CONNECTIONS:
+            if a < len(pixel_pts) and b < len(pixel_pts):
+                cv2.line(
+                    annotated,
+                    pixel_pts[a],
+                    pixel_pts[b],
+                    color_bgr,
+                    2,
+                    cv2.LINE_AA,
+                )
+        for px, py in pixel_pts:
+            cv2.circle(annotated, (px, py), 4, (255, 255, 255), -1, cv2.LINE_AA)
+            cv2.circle(annotated, (px, py), 3, color_bgr, -1, cv2.LINE_AA)
+
+    return annotated
+
 
 def get_expected_feature_dim(landmark_order: tuple[str, ...] | None = None) -> int:
     """Compute the expected 1D feature vector length for the given landmark order."""

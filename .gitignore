@@ -7,20 +7,32 @@ __pycache__/
 venv/
 .venv/
 env/
+tmp/
+.tmp/
+.tools/
 
 # OS / editor
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+data/Untitled-1.md
 
 # Secrets
 .env
 
-# Raw recordings (keypoints only go in the repo)
+# Raw recordings (keep curated quiz/practice sign preview clips)
 *.mp4
+!assets/sign_previews/*.mp4
 *.avi
 *.mov
 *.mkv
 *.webm
+
+# Large generated/downloaded datasets stay in shared storage
+data/downloads/
+data/keypoints/
+
+# Reproducible experiment outputs (keep selected final evidence separately)
+models/training_logs/
 

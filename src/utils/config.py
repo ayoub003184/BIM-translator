@@ -46,17 +46,24 @@ FEATURE_DIM = 1662                                             # agree with Team
 LANDMARK_ORDER = ("pose", "face", "left_hand", "right_hand")   # agree with Team 1
 
 # --------------------------------------------------- Dataset and splitting
-DATASET_NAME = "TBD"                   # public dataset chosen by A
+DATASET_NAME = "BIM-SIGN Pose v1"
 RANDOM_SEED = 42                       # agree with Team 1
 
 # --------------------------------------------------- Real-time inference
 CAMERA_INDEX = 0                       # may differ per computer (e.g. a Mac with an iPhone nearby)
-CONFIDENCE_THRESHOLD = 0.80            # start value; tune on validation results
-STABILITY_WINDOW = 5                   # agree with Team 1
-STABILITY_MIN_AGREE = 4                # agree with Team 1
-PREDICT_EVERY_N_FRAMES = 5             # run the model on every Nth extracted frame
+CONFIDENCE_THRESHOLD = 0.65            # start value; tuned on validation results in preprocessing.json
+STABILITY_WINDOW = 4                   # sliding window over recent sequence predictions
+STABILITY_MIN_AGREE = 3                # 3-of-4 agreement for responsive isolated-sign lock
+PREDICT_EVERY_N_FRAMES = 3             # run compiled model on every 3rd extracted frame
+NO_HANDS_RESET_FRAMES = 5              # consecutive no-hand frames required to clear buffer/gap
 
 # ---------------------------------------------- Speech, quiz and practice
 TTS_COOLDOWN_SEC = 3.0
 QUIZ_NUM_OPTIONS = 4
 PRACTICE_COUNTDOWN_SEC = 3
+
+# ------------------------------------------------ Sentence construction
+# The model recognizes isolated signs. Stable signs are accumulated into a
+# controlled multi-sign phrase; this is intentionally not presented as
+# unrestricted continuous BIM translation.
+SENTENCE_MAX_TOKENS = 12

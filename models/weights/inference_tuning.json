@@ -1,0 +1,386 @@
+{
+  "created_at_utc": "2026-11-27T18:40:54.539514+00:00",
+  "validation_samples": 1488,
+  "target_precision": 0.94,
+  "selected": {
+    "threshold": 0.58,
+    "accepted": 1387,
+    "accepted_correct": 1304,
+    "precision": 0.940159,
+    "coverage": 0.932124,
+    "precision_coverage_hmean": 0.936124
+  },
+  "stability_window": 4,
+  "stability_min_agree": 3,
+  "stability_note": "BIM-SIGN Pose provides isolated clips, not continuous prediction streams; the temporal rule remains a conservative live-demo setting.",
+  "operating_points": [
+    {
+      "threshold": 0.5,
+      "accepted": 1423,
+      "accepted_correct": 1327,
+      "precision": 0.932537,
+      "coverage": 0.956317,
+      "precision_coverage_hmean": 0.944277
+    },
+    {
+      "threshold": 0.51,
+      "accepted": 1418,
+      "accepted_correct": 1324,
+      "precision": 0.933709,
+      "coverage": 0.952957,
+      "precision_coverage_hmean": 0.943235
+    },
+    {
+      "threshold": 0.52,
+      "accepted": 1410,
+      "accepted_correct": 1321,
+      "precision": 0.936879,
+      "coverage": 0.947581,
+      "precision_coverage_hmean": 0.9422
+    },
+    {
+      "threshold": 0.53,
+      "accepted": 1406,
+      "accepted_correct": 1317,
+      "precision": 0.9367,
+      "coverage": 0.944892,
+      "precision_coverage_hmean": 0.940778
+    },
+    {
+      "threshold": 0.54,
+      "accepted": 1401,
+      "accepted_correct": 1313,
+      "precision": 0.937188,
+      "coverage": 0.941532,
+      "precision_coverage_hmean": 0.939355
+    },
+    {
+      "threshold": 0.55,
+      "accepted": 1397,
+      "accepted_correct": 1310,
+      "precision": 0.937724,
+      "coverage": 0.938844,
+      "precision_coverage_hmean": 0.938284
+    },
+    {
+      "threshold": 0.56,
+      "accepted": 1391,
+      "accepted_correct": 1306,
+      "precision": 0.938893,
+      "coverage": 0.934812,
+      "precision_coverage_hmean": 0.936848
+    },
+    {
+      "threshold": 0.57,
+      "accepted": 1389,
+      "accepted_correct": 1305,
+      "precision": 0.939525,
+      "coverage": 0.933468,
+      "precision_coverage_hmean": 0.936486
+    },
+    {
+      "threshold": 0.58,
+      "accepted": 1387,
+      "accepted_correct": 1304,
+      "precision": 0.940159,
+      "coverage": 0.932124,
+      "precision_coverage_hmean": 0.936124
+    },
+    {
+      "threshold": 0.59,
+      "accepted": 1382,
+      "accepted_correct": 1303,
+      "precision": 0.942836,
+      "coverage": 0.928763,
+      "precision_coverage_hmean": 0.935747
+    },
+    {
+      "threshold": 0.6,
+      "accepted": 1376,
+      "accepted_correct": 1299,
+      "precision": 0.944041,
+      "coverage": 0.924731,
+      "precision_coverage_hmean": 0.934286
+    },
+    {
+      "threshold": 0.61,
+      "accepted": 1372,
+      "accepted_correct": 1297,
+      "precision": 0.945335,
+      "coverage": 0.922043,
+      "precision_coverage_hmean": 0.933544
+    },
+    {
+      "threshold": 0.62,
+      "accepted": 1364,
+      "accepted_correct": 1290,
+      "precision": 0.945748,
+      "coverage": 0.916667,
+      "precision_coverage_hmean": 0.93098
+    },
+    {
+      "threshold": 0.63,
+      "accepted": 1359,
+      "accepted_correct": 1288,
+      "precision": 0.947756,
+      "coverage": 0.913306,
+      "precision_coverage_hmean": 0.930212
+    },
+    {
+      "threshold": 0.64,
+      "accepted": 1356,
+      "accepted_correct": 1288,
+      "precision": 0.949853,
+      "coverage": 0.91129,
+      "precision_coverage_hmean": 0.930172
+    },
+    {
+      "threshold": 0.65,
+      "accepted": 1350,
+      "accepted_correct": 1285,
+      "precision": 0.951852,
+      "coverage": 0.907258,
+      "precision_coverage_hmean": 0.92902
+    },
+    {
+      "threshold": 0.66,
+      "accepted": 1345,
+      "accepted_correct": 1281,
+      "precision": 0.952416,
+      "coverage": 0.903898,
+      "precision_coverage_hmean": 0.927523
+    },
+    {
+      "threshold": 0.67,
+      "accepted": 1340,
+      "accepted_correct": 1276,
+      "precision": 0.952239,
+      "coverage": 0.900538,
+      "precision_coverage_hmean": 0.925667
+    },
+    {
+      "threshold": 0.68,
+      "accepted": 1332,
+      "accepted_correct": 1269,
+      "precision": 0.952703,
+      "coverage": 0.895161,
+      "precision_coverage_hmean": 0.923036
+    },
+    {
+      "threshold": 0.69,
+      "accepted": 1330,
+      "accepted_correct": 1268,
+      "precision": 0.953383,
+      "coverage": 0.893817,
+      "precision_coverage_hmean": 0.92264
+    },
+    {
+      "threshold": 0.7,
+      "accepted": 1326,
+      "accepted_correct": 1265,
+      "precision": 0.953997,
+      "coverage": 0.891129,
+      "precision_coverage_hmean": 0.921492
+    },
+    {
+      "threshold": 0.71,
+      "accepted": 1321,
+      "accepted_correct": 1260,
+      "precision": 0.953823,
+      "coverage": 0.887769,
+      "precision_coverage_hmean": 0.919611
+    },
+    {
+      "threshold": 0.72,
+      "accepted": 1312,
+      "accepted_correct": 1255,
+      "precision": 0.956555,
+      "coverage": 0.88172,
+      "precision_coverage_hmean": 0.917614
+    },
+    {
+      "threshold": 0.73,
+      "accepted": 1305,
+      "accepted_correct": 1249,
+      "precision": 0.957088,
+      "coverage": 0.877016,
+      "precision_coverage_hmean": 0.915304
+    },
+    {
+      "threshold": 0.74,
+      "accepted": 1297,
+      "accepted_correct": 1241,
+      "precision": 0.956823,
+      "coverage": 0.87164,
+      "precision_coverage_hmean": 0.912247
+    },
+    {
+      "threshold": 0.75,
+      "accepted": 1292,
+      "accepted_correct": 1237,
+      "precision": 0.95743,
+      "coverage": 0.86828,
+      "precision_coverage_hmean": 0.910678
+    },
+    {
+      "threshold": 0.76,
+      "accepted": 1291,
+      "accepted_correct": 1236,
+      "precision": 0.957397,
+      "coverage": 0.867608,
+      "precision_coverage_hmean": 0.910294
+    },
+    {
+      "threshold": 0.77,
+      "accepted": 1281,
+      "accepted_correct": 1227,
+      "precision": 0.957845,
+      "coverage": 0.860887,
+      "precision_coverage_hmean": 0.906782
+    },
+    {
+      "threshold": 0.78,
+      "accepted": 1278,
+      "accepted_correct": 1225,
+      "precision": 0.958529,
+      "coverage": 0.858871,
+      "precision_coverage_hmean": 0.905968
+    },
+    {
+      "threshold": 0.79,
+      "accepted": 1273,
+      "accepted_correct": 1221,
+      "precision": 0.959152,
+      "coverage": 0.855511,
+      "precision_coverage_hmean": 0.904372
+    },
+    {
+      "threshold": 0.8,
+      "accepted": 1266,
+      "accepted_correct": 1218,
+      "precision": 0.962085,
+      "coverage": 0.850806,
+      "precision_coverage_hmean": 0.903031
+    },
+    {
+      "threshold": 0.81,
+      "accepted": 1262,
+      "accepted_correct": 1216,
+      "precision": 0.96355,
+      "coverage": 0.848118,
+      "precision_coverage_hmean": 0.902157
+    },
+    {
+      "threshold": 0.82,
+      "accepted": 1253,
+      "accepted_correct": 1208,
+      "precision": 0.964086,
+      "coverage": 0.84207,
+      "precision_coverage_hmean": 0.898957
+    },
+    {
+      "threshold": 0.83,
+      "accepted": 1247,
+      "accepted_correct": 1204,
+      "precision": 0.965517,
+      "coverage": 0.838038,
+      "precision_coverage_hmean": 0.897272
+    },
+    {
+      "threshold": 0.84,
+      "accepted": 1241,
+      "accepted_correct": 1200,
+      "precision": 0.966962,
+      "coverage": 0.834005,
+      "precision_coverage_hmean": 0.895576
+    },
+    {
+      "threshold": 0.85,
+      "accepted": 1233,
+      "accepted_correct": 1193,
+      "precision": 0.967559,
+      "coverage": 0.828629,
+      "precision_coverage_hmean": 0.892721
+    },
+    {
+      "threshold": 0.86,
+      "accepted": 1224,
+      "accepted_correct": 1186,
+      "precision": 0.968954,
+      "coverage": 0.822581,
+      "precision_coverage_hmean": 0.889788
+    },
+    {
+      "threshold": 0.87,
+      "accepted": 1219,
+      "accepted_correct": 1183,
+      "precision": 0.970468,
+      "coverage": 0.81922,
+      "precision_coverage_hmean": 0.888453
+    },
+    {
+      "threshold": 0.88,
+      "accepted": 1203,
+      "accepted_correct": 1171,
+      "precision": 0.9734,
+      "coverage": 0.808468,
+      "precision_coverage_hmean": 0.883301
+    },
+    {
+      "threshold": 0.89,
+      "accepted": 1185,
+      "accepted_correct": 1155,
+      "precision": 0.974684,
+      "coverage": 0.796371,
+      "precision_coverage_hmean": 0.876551
+    },
+    {
+      "threshold": 0.9,
+      "accepted": 1175,
+      "accepted_correct": 1149,
+      "precision": 0.977872,
+      "coverage": 0.789651,
+      "precision_coverage_hmean": 0.87374
+    },
+    {
+      "threshold": 0.91,
+      "accepted": 1158,
+      "accepted_correct": 1135,
+      "precision": 0.980138,
+      "coverage": 0.778226,
+      "precision_coverage_hmean": 0.867589
+    },
+    {
+      "threshold": 0.92,
+      "accepted": 1141,
+      "accepted_correct": 1118,
+      "precision": 0.979842,
+      "coverage": 0.766801,
+      "precision_coverage_hmean": 0.860329
+    },
+    {
+      "threshold": 0.93,
+      "accepted": 1112,
+      "accepted_correct": 1092,
+      "precision": 0.982014,
+      "coverage": 0.747312,
+      "precision_coverage_hmean": 0.848736
+    },
+    {
+      "threshold": 0.94,
+      "accepted": 1084,
+      "accepted_correct": 1069,
+      "precision": 0.986162,
+      "coverage": 0.728495,
+      "precision_coverage_hmean": 0.837968
+    },
+    {
+      "threshold": 0.95,
+      "accepted": 1046,
+      "accepted_correct": 1032,
+      "precision": 0.986616,
+      "coverage": 0.702957,
+      "precision_coverage_hmean": 0.820975
+    }
+  ]
+}

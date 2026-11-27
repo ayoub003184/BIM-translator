@@ -94,6 +94,27 @@ def _parse_int_tuple(raw: str) -> tuple[int, ...]:
     return tuple(int(part.strip()) for part in cleaned.split(",") if part.strip())
 
 
+def _augment_minibatch(x_batch: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Apply lightweight scale, jitter, and temporal-warp augmentation for live robustness."""
+    bsz, seq_len, _ = x_batch.shape
+    aug = x_batch.copy()
+    nonzero_mask = (np.abs(aug) > 1e-6).astype(np.float32)
+
+    # Random feature-amplitude scaling (simulates mild body-proportion variation)
+    scales = rng.uniform(0.92, 1.08, size=(bsz, 1, 1)).astype(np.float32)
+    noise = rng.normal(0.0, 0.025, size=aug.shape).astype(np.float32) * nonzero_mask
+    aug = aug * scales + noise
+
+    # Temporal speed/phase warp on 50% of samples (simulates faster/slower live signing)
+    for i in range(bsz):
+        if rng.random() < 0.5 and seq_len >= 8:
+            crop_len = int(rng.integers(max(6, int(seq_len * 0.78)), seq_len + 1))
+            start = int(rng.integers(0, seq_len - crop_len + 1))
+            idx = np.rint(np.linspace(start, start + crop_len - 1, seq_len)).astype(np.int64)
+            aug[i] = aug[i, idx]
+    return aug.astype(np.float32, copy=False)
+
+
 def run_single_experiment(
     *,
     run_name: str,
@@ -107,6 +128,7 @@ def run_single_experiment(
     batch_size: int = 32,
     patience: int = 7,
     balanced_sampling: bool = False,
+    augment: bool = False,
     seed: int = config.RANDOM_SEED,
     logs_dir: Path = DEFAULT_LOGS_DIR,
     latency_runs: int = 20,
@@ -135,6 +157,12 @@ def run_single_experiment(
     best_epoch = 0
     best_score: tuple[float, float, float] = (-1.0, -1.0, float("-inf"))
     epochs_without_improvement = 0
+    # Keep an on-disk best checkpoint as well as the in-memory copy. Full
+    # 117-class CPU training can be lengthy, so a terminal interruption should
+    # not destroy every useful weight update completed so far.
+    run_log_dir = Path(logs_dir) / run_name
+    run_log_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = run_log_dir / "best_checkpoint.weights.h5"
 
     for epoch in range(1, epochs + 1):
         epoch_loss_sum = 0.0
@@ -142,6 +170,7 @@ def run_single_experiment(
         epoch_grad_norms: list[float] = []
         seen_samples = 0
 
+        aug_rng = np.random.default_rng(seed + epoch * 997)
         for x_batch, y_batch in iter_minibatches(
             train_split.X,
             train_split.y,
@@ -150,6 +179,8 @@ def run_single_experiment(
             seed=seed + epoch,
             balanced_sampling=balanced_sampling,
         ):
+            if augment:
+                x_batch = _augment_minibatch(x_batch, aug_rng)
             step_metrics = train_step(
                 model,
                 optimizer,
@@ -157,6 +188,7 @@ def run_single_experiment(
                 y_batch,
                 training_config=training_config,
                 class_weights=class_weights,
+                validate_shapes=False,
             )
             n = int(step_metrics["batch_size"])
             epoch_loss_sum += float(step_metrics["loss"]) * n
@@ -201,6 +233,7 @@ def run_single_experiment(
             best_epoch = epoch
             best_val_metrics = val_metrics
             best_weights = [w.copy() for w in model.get_weights()]
+            model.save_weights(checkpoint_path)
             epochs_without_improvement = 0
         else:
             epochs_without_improvement += 1
@@ -209,13 +242,15 @@ def run_single_experiment(
             f"[{run_name}] Epoch {epoch:02d}/{epochs:02d} | "
             f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} | "
             f"val_loss={val_metrics['loss']:.4f} val_acc={val_metrics['accuracy']:.4f} "
-            f"val_f1={val_metrics['macro_f1']:.4f} | grad_norm={mean_grad_norm:.3f}"
+            f"val_f1={val_metrics['macro_f1']:.4f} | grad_norm={mean_grad_norm:.3f}",
+            flush=True,
         )
 
         if patience > 0 and epochs_without_improvement >= patience:
             print(
                 f"[{run_name}] Early stopping triggered at epoch {epoch} "
-                f"(best epoch: {best_epoch})."
+                f"(best epoch: {best_epoch}).",
+                flush=True,
             )
             break
 
@@ -249,7 +284,6 @@ def run_single_experiment(
         seed=seed,
     )
 
-    run_log_dir = Path(logs_dir) / run_name
     run_cfg_payload = {
         "run_name": run_name,
         "seed": seed,
@@ -287,6 +321,7 @@ def run_single_experiment(
         "test_macro_f1": float(test_metrics["macro_f1"]),
         "latency_mean_ms": float(latency_report["mean_ms"]),
         "artifacts": artifacts,
+        "best_checkpoint": str(checkpoint_path),
     }
     return {
         "model": model,
@@ -332,7 +367,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--window-stride", type=int, default=15)
     parser.add_argument("--max-windows-per-clip", type=int, default=None)
     parser.add_argument("--max-samples-per-class", type=int, default=None)
-    parser.add_argument("--normalization", choices=("none", "zscore"), default="none")
+    parser.add_argument(
+        "--normalization",
+        choices=("none", "zscore", "signer_zscore"),
+        default="none",
+    )
+    parser.add_argument(
+        "--augment",
+        action="store_true",
+        help="Apply lightweight spatial/noise augmentation to training minibatches.",
+    )
     parser.add_argument("--balanced-sampling", action="store_true")
 
     # Model hyperparameters
@@ -394,7 +438,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         f"Loaded splits: train={len(train_split)}, "
         f"validation={len(val_split)}, test={len(test_split)}, "
         f"classes={metadata['num_classes']}, "
-        f"leakage_free={metadata['split_report']['leakage_check']['leakage_free']}"
+        f"leakage_free={metadata['split_report']['leakage_check']['leakage_free']}",
+        flush=True,
     )
 
     model_cfg = BiLSTMConfig(
@@ -445,6 +490,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             batch_size=args.batch_size,
             patience=args.patience,
             balanced_sampling=args.balanced_sampling,
+            augment=args.augment,
             seed=args.seed,
             logs_dir=args.logs_dir,
             latency_runs=5 if args.dry_run else 30,

@@ -6,21 +6,22 @@ busy, older frames are dropped: we always process the most recent frame.
 import queue
 import time
 
-import numpy as np
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.utils import config
-
-
-def placeholder_sequence() -> np.ndarray:
-    """Stand-in model input until Team 1's SequenceBuffer is ready."""
-    return np.zeros((config.SEQUENCE_LENGTH, config.FEATURE_DIM), dtype=np.float32)
+from src.vision.sequence_slicer import SequenceBuffer
 
 
 def default_extractor_factory():
     # Imported here so MediaPipe loads inside the worker thread that uses it.
+    # model_complexity=0 doubles CPU pose speed while keeping identical 21-point
+    # hand models and 468-point face landmarks.
     from src.vision.mediapipe_extractor import LandmarkExtractor
-    return LandmarkExtractor()
+    return LandmarkExtractor(
+        model_complexity=0,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.45,
+    )
 
 
 def detected_groups(results) -> dict[str, bool]:
@@ -36,14 +37,22 @@ def detected_groups(results) -> dict[str, bool]:
 class PredictionWorker(QThread):
     prediction_ready = pyqtSignal(object)  # a Prediction record
     landmarks_ready = pyqtSignal(dict)     # detected groups for the latest frame
+    overlay_ready = pyqtSignal(object)     # latest MediaPipe results (or None) for skeleton drawing
     extraction_fps = pyqtSignal(float)     # frames extracted per second
     error = pyqtSignal(str)
 
-    def __init__(self, adapter, predict_every: int = config.PREDICT_EVERY_N_FRAMES,
-                 extractor_factory=default_extractor_factory, parent=None):
+    def __init__(
+        self,
+        adapter,
+        predict_every: int = config.PREDICT_EVERY_N_FRAMES,
+        no_hands_reset_frames: int = config.NO_HANDS_RESET_FRAMES,
+        extractor_factory=default_extractor_factory,
+        parent=None,
+    ):
         super().__init__(parent)
         self.adapter = adapter
-        self.predict_every = predict_every   # predict on every Nth processed frame
+        self.predict_every = max(1, int(predict_every))
+        self.no_hands_reset_frames = max(1, int(no_hands_reset_frames))
         self.extractor_factory = extractor_factory
         self._frames = queue.Queue(maxsize=1)
         self._running = False
@@ -63,6 +72,8 @@ class PredictionWorker(QThread):
     def run(self) -> None:
         self._running = True
         extractor = None
+        buffer = SequenceBuffer()
+        no_hands_streak = 0
         try:
             extractor = self.extractor_factory()
         except Exception as exc:  # e.g. MediaPipe missing: keep running without it
@@ -83,20 +94,49 @@ class PredictionWorker(QThread):
                     except Exception as exc:
                         self.error.emit(f"Extraction failed: {exc}")
                         continue
-                    self.landmarks_ready.emit(detected_groups(results))
+
                     extracted += 1
                     elapsed = time.monotonic() - started
                     if elapsed >= 1.0:
                         self.extraction_fps.emit(extracted / elapsed)
                         extracted, started = 0, time.monotonic()
-                    # TODO (integration): Team 1's SequenceBuffer:
-                    #   buffer.push(vector)
-                    #   if not buffer.is_full(): continue
-                    #   sequence = buffer.get()
+
+                    groups = detected_groups(results)
+                    has_hand = groups["left_hand"] or groups["right_hand"]
+                    if has_hand:
+                        no_hands_streak = 0
+                        groups["hands_active"] = True
+                        self.overlay_ready.emit(results)
+                        self.landmarks_ready.emit(groups)
+                        buffer.push(vector)
+                    else:
+                        no_hands_streak += 1
+                        if len(buffer) > 0 and no_hands_streak < self.no_hands_reset_frames:
+                            # Brief motion-blur dropout mid-sign: push zero-filled
+                            # hand slice (matching offline training) without wiping
+                            # the 30-frame window or marking a false sentence gap.
+                            groups["hands_active"] = True
+                            self.overlay_ready.emit(results)
+                            self.landmarks_ready.emit(groups)
+                            buffer.push(vector)
+                        else:
+                            # Sustained no-hands gap separates isolated signs.
+                            groups["hands_active"] = False
+                            self.overlay_ready.emit(None)
+                            self.landmarks_ready.emit(groups)
+                            if len(buffer) > 0:
+                                buffer.clear()
+                                self.adapter.reset()
+                            continue
+
+                    if not buffer.is_full():
+                        continue
+                else:
+                    continue
 
                 if self._frame_count % self.predict_every:
                     continue
-                sequence = placeholder_sequence()
+                sequence = buffer.get()
 
                 try:
                     prediction = self.adapter.predict(sequence)

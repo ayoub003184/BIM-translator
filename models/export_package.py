@@ -37,8 +37,104 @@ from src.utils import config
 from src.utils.vocabulary import load_vocabulary
 
 PACKAGE_MANIFEST_FILENAME = "package_manifest.json"
-SUPPORTED_NORMALIZATIONS: tuple[str, ...] = ("none", "zscore")
+SUPPORTED_NORMALIZATIONS: tuple[str, ...] = ("none", "zscore", "signer_zscore")
 DEFAULT_MAX_PACKAGE_MB = 20.0
+
+
+def normalize_signer_centered(sequence_batch: np.ndarray) -> np.ndarray:
+    """Convert raw MediaPipe (B, T, 1662) landmarks to camera-invariant coordinates.
+
+    Makes training and live laptop webcam inference invariant to:
+        - Camera distance / zoom (normalizes by shoulder width & palm/face size).
+        - Signer horizontal/vertical position in frame (centers on shoulder midpoint).
+        - Desk cropping of hips/legs (zeros noisy lower-body pose landmarks 23..32).
+        - 468-point face mesh overwhelming hand features (balances face scale to 0.18).
+    """
+    arr = np.asarray(sequence_batch, dtype=np.float32)
+    if arr.ndim != 3 or arr.shape[-1] != 1662:
+        return arr.astype(np.float32, copy=True)
+
+    bsz, seq_len, _ = arr.shape
+    out = np.zeros_like(arr, dtype=np.float32)
+
+    pose = arr[:, :, :132].reshape(bsz, seq_len, 33, 4)
+    face = arr[:, :, 132:1536].reshape(bsz, seq_len, 468, 3)
+    lh = arr[:, :, 1536:1599].reshape(bsz, seq_len, 21, 3)
+    rh = arr[:, :, 1599:1662].reshape(bsz, seq_len, 21, 3)
+
+    # 1. Sequence-level body anchor & shoulder-width scale across valid frames
+    ls = pose[:, :, 11, :2]
+    rs = pose[:, :, 12, :2]
+    ls_ok = (np.abs(ls).sum(axis=-1) > 1e-4) & (pose[:, :, 11, 3] > 0.1)
+    rs_ok = (np.abs(rs).sum(axis=-1) > 1e-4) & (pose[:, :, 12, 3] > 0.1)
+    sh_ok = ls_ok & rs_ok
+
+    frame_mid = 0.5 * (ls + rs)
+    frame_sw = np.linalg.norm(ls - rs, axis=-1)
+
+    seq_anchor = np.zeros((bsz, 1, 2), dtype=np.float32)
+    seq_scale = np.full((bsz, 1, 1), 0.26, dtype=np.float32)
+    nose_xy = face[:, :, 1, :2]
+    nose_ok = np.abs(nose_xy).sum(axis=-1) > 1e-4
+
+    for b in range(bsz):
+        valid_t = sh_ok[b]
+        if np.any(valid_t):
+            seq_anchor[b, 0] = np.median(frame_mid[b, valid_t], axis=0)
+            sw_med = float(np.median(frame_sw[b, valid_t]))
+            seq_scale[b, 0, 0] = float(np.clip(sw_med, 0.10, 1.20))
+        elif np.any(nose_ok[b]):
+            n_med = np.median(nose_xy[b, nose_ok[b]], axis=0)
+            seq_anchor[b, 0] = np.array([n_med[0], n_med[1] + 0.18], dtype=np.float32)
+            seq_scale[b, 0, 0] = 0.26
+        else:
+            seq_anchor[b, 0] = np.array([0.5, 0.5], dtype=np.float32)
+
+    # 2. Upper-body pose (0..22 only; lower-body 23..32 stays zeroed)
+    pose_out = np.zeros_like(pose)
+    p_up = pose[:, :, :23, :]
+    p_present = (np.abs(p_up[:, :, :, :2]).sum(axis=-1, keepdims=True) > 1e-5).astype(
+        np.float32
+    )
+    pose_out[:, :, :23, :2] = (
+        (p_up[:, :, :, :2] - seq_anchor[:, :, None, :]) / seq_scale[:, :, None, :]
+    ) * p_present
+    pose_out[:, :, :23, 2:3] = (p_up[:, :, :, 2:3] / seq_scale[:, :, None, :]) * p_present
+    pose_out[:, :, :23, 3:4] = np.clip(p_up[:, :, :, 3:4], 0.0, 1.0) * p_present
+    out[:, :, :132] = np.clip(pose_out.reshape(bsz, seq_len, 132), -10.0, 10.0)
+
+    # 3. Face centered on nose tip, scaled by cheek width, balanced at 0.18x weight
+    f_present = (np.abs(face[:, :, 1, :2]).sum(axis=-1) > 1e-5)
+    nose_3d = face[:, :, 1:2, :]
+    cheek_w = np.linalg.norm(face[:, :, 234, :2] - face[:, :, 454, :2], axis=-1)
+    f_scale = np.clip(np.where(f_present, cheek_w, 0.10), 0.04, 0.60)[:, :, None, None]
+    face_rel = ((face - nose_3d) / f_scale) * 0.18
+    # Keep nose-to-shoulder head offset in landmark 0 (x, y)
+    face_rel[:, :, 0, :2] = (face[:, :, 1, :2] - seq_anchor) / seq_scale
+    face_rel *= f_present[:, :, None, None].astype(np.float32)
+    out[:, :, 132:1536] = np.clip(face_rel.reshape(bsz, seq_len, 1404), -10.0, 10.0)
+
+    # 4. Left & right hands: wrist relative to shoulders + fingers relative to wrist/palm
+    for hand_arr, start_col in ((lh, 1536), (rh, 1599)):
+        h_present = (np.abs(hand_arr).sum(axis=(-2, -1)) > 1e-4)
+        hand_out = np.zeros_like(hand_arr)
+        # Wrist (0): global body-relative trajectory
+        hand_out[:, :, 0, :2] = (hand_arr[:, :, 0, :2] - seq_anchor) / seq_scale
+        hand_out[:, :, 0, 2:3] = hand_arr[:, :, 0, 2:3] / seq_scale
+        # Fingers (1..20): palm-normalized local 3D handshape
+        palm_len = np.linalg.norm(
+            hand_arr[:, :, 9, :2] - hand_arr[:, :, 0, :2], axis=-1
+        )
+        p_scale = np.clip(np.where(h_present, palm_len, 0.08), 0.03, 0.50)[
+            :, :, None, None
+        ]
+        hand_out[:, :, 1:, :] = (hand_arr[:, :, 1:, :] - hand_arr[:, :, 0:1, :]) / p_scale
+        hand_out *= h_present[:, :, None, None].astype(np.float32)
+        out[:, :, start_col : start_col + 63] = np.clip(
+            hand_out.reshape(bsz, seq_len, 63), -10.0, 10.0
+        )
+
+    return out
 
 
 def _import_keras():
@@ -111,10 +207,10 @@ def build_preprocessing_payload(
         )
 
     validated_params: dict[str, Any] = {}
-    if norm_key == "zscore":
+    if norm_key in ("zscore", "signer_zscore"):
         if not normalization_params or "mean" not in normalization_params or "std" not in normalization_params:
             raise ValueError(
-                "normalization='zscore' requires normalization_params with 'mean' and 'std'."
+                f"normalization={norm_key!r} requires normalization_params with 'mean' and 'std'."
             )
         mean_arr = np.asarray(normalization_params["mean"], dtype=np.float32)
         std_arr = np.asarray(normalization_params["std"], dtype=np.float32)
@@ -187,13 +283,18 @@ def apply_preprocessing(
     if norm_key == "none":
         return validated.astype(np.float32, copy=False)
 
-    if norm_key == "zscore":
+    if norm_key in ("zscore", "signer_zscore"):
+        base = (
+            normalize_signer_centered(validated)
+            if norm_key == "signer_zscore"
+            else validated
+        )
         params = preprocessing_config.get("normalization_params", {})
         mean = np.asarray(params["mean"], dtype=np.float32)
         std = np.asarray(params["std"], dtype=np.float32)
         eps = np.float32(params.get("eps", 1e-6))
         safe_std = np.where(std < eps, np.float32(1.0), std)
-        normalized = ((validated - mean) / safe_std).astype(np.float32, copy=False)
+        normalized = ((base - mean) / safe_std).astype(np.float32, copy=False)
         if not np.all(np.isfinite(normalized)):
             raise ValueError("Preprocessed sequence batch contains NaN or infinite values.")
         return normalized

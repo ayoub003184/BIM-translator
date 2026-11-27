@@ -242,7 +242,7 @@ def build_bim_bilstm(
             kernel_regularizer=kernel_reg,
             name="frame_feature_projection",
         )(x)
-        x = layers.BatchNormalization(name="frame_projection_bn")(x)
+        x = layers.BatchNormalization(momentum=0.9, name="frame_projection_bn")(x)
         x = layers.Dropout(rate=cfg.dropout_rate, name="frame_projection_dropout")(x)
         _assert_symbolic_shape(
             x,
@@ -268,7 +268,7 @@ def build_bim_bilstm(
             merge_mode="concat",
             name=f"bilstm_block_{block_idx}",
         )(x)
-        x = layers.BatchNormalization(name=f"bilstm_bn_{block_idx}")(x)
+        x = layers.BatchNormalization(momentum=0.9, name=f"bilstm_bn_{block_idx}")(x)
         x = layers.Dropout(rate=cfg.dropout_rate, name=f"bilstm_dropout_{block_idx}")(x)
 
         expected_bilstm_shape = (
@@ -290,7 +290,7 @@ def build_bim_bilstm(
             kernel_regularizer=kernel_reg,
             name=f"classifier_dense_{head_idx}",
         )(x)
-        x = layers.BatchNormalization(name=f"classifier_bn_{head_idx}")(x)
+        x = layers.BatchNormalization(momentum=0.9, name=f"classifier_bn_{head_idx}")(x)
         x = layers.Dropout(
             rate=cfg.dropout_rate,
             name=f"classifier_dropout_{head_idx}",

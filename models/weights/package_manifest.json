@@ -1,0 +1,83 @@
+{
+  "package_version": "full117-v2-signer-zscore",
+  "model_name": "bim_bilstm_classifier",
+  "created_at_utc": "2026-11-27T18:39:45.626749+00:00",
+  "code_revision": "unspecified",
+  "input_shape": [
+    null,
+    30,
+    1662
+  ],
+  "output_shape": [
+    null,
+    117
+  ],
+  "model_stats": {
+    "total_params": 862837,
+    "trainable_params": 861429,
+    "non_trainable_params": 1408,
+    "estimated_weights_mb": 3.291
+  },
+  "files": {
+    "model": {
+      "filename": "bim_bilstm.keras",
+      "size_bytes": 3531234,
+      "size_mb": 3.3676,
+      "sha256": "544e60d84e3c870e9635acd4446ec70153bbe12123d1628a7f19a3ac320b2943"
+    },
+    "label_map": {
+      "filename": "label_map.json",
+      "size_bytes": 24252,
+      "size_mb": 0.0231,
+      "sha256": "473728c5e63ec3312647dcb89856d94f3e3c055218463569c0ec03e0455e8ba2"
+    },
+    "preprocessing": {
+      "filename": "preprocessing.json",
+      "size_bytes": 94762,
+      "size_mb": 0.0904,
+      "sha256": "a664aafab0e5cd5b5618da07850ced45a8cb0150e3e8f3ada0cd8d0718bd7357"
+    }
+  },
+  "total_size_bytes": 3650248,
+  "total_size_mb": 3.4811,
+  "max_size_mb": 20.0,
+  "within_size_budget": true,
+  "training_config": {
+    "model_config": {
+      "sequence_length": 30,
+      "feature_dim": 1662,
+      "num_classes": 117,
+      "lstm_units": [
+        96,
+        64
+      ],
+      "dense_units": [
+        128
+      ],
+      "projection_dim": 256,
+      "dropout_rate": 0.35,
+      "recurrent_dropout": 0.0,
+      "l2_reg": 0.0001,
+      "model_name": "bim_bilstm_classifier"
+    },
+    "optimizer": "adam",
+    "learning_rate": 0.001,
+    "label_smoothing": 0.05,
+    "use_class_weights": true,
+    "augment": true,
+    "normalization": "signer_zscore",
+    "seed": 42
+  },
+  "validation_metrics": {
+    "selected_run": "adam_lr1e-3",
+    "val_accuracy": 0.910618,
+    "test_accuracy": 0.902554,
+    "test_macro_f1": 0.0
+  },
+  "inference_tuning": {
+    "report": "inference_tuning.json",
+    "selected_confidence_threshold": 0.58,
+    "stability_window": 4,
+    "stability_min_agree": 3
+  }
+}

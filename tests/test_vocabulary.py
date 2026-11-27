@@ -29,9 +29,9 @@ def _write_dict(tmp_path: Path, payload: object) -> Path:
 
 def test_load_project_dictionary_succeeds() -> None:
     entries = load_vocabulary()
-    assert 20 <= len(entries) <= 25
-    assert entries[0]["id"] == "hi"
-    assert entries[0]["label_ms"] == "Hai"
+    assert len(entries) == 117
+    assert entries[0]["id"] == "abang"
+    assert entries[0]["label_ms"] == "Abang"
     assert set(entries[0].keys()) == {"id", "label_ms", "category", "preview_asset"}
 
 

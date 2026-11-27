@@ -15,6 +15,7 @@ from models.bim_bilstm import (
     validate_sequence_batch,
 )
 from src.utils import config
+from src.utils.vocabulary import get_class_ids
 
 
 def _tf_keras_available() -> bool:
@@ -36,7 +37,7 @@ REQUIRES_TF_KERAS = pytest.mark.skipif(
 
 def test_dictionary_class_count_matches_expected_vocabulary() -> None:
     num_classes = load_num_classes_from_dictionary(config.DICTIONARY_PATH)
-    assert num_classes == 25
+    assert num_classes == 117
 
 
 def test_bilstm_config_rejects_invalid_hyperparameters() -> None:
@@ -114,10 +115,11 @@ def test_validate_probability_output_checks_shape_and_sum_to_one() -> None:
 @REQUIRES_TF_KERAS
 def test_build_default_bim_bilstm_shapes_names_and_budget() -> None:
     model = build_bim_bilstm()
+    num_classes = len(get_class_ids(config.DICTIONARY_PATH))
 
     assert model.name == "bim_bilstm_classifier"
     assert tuple(model.input_shape) == (None, config.SEQUENCE_LENGTH, config.FEATURE_DIM)
-    assert tuple(model.output_shape) == (None, 25)
+    assert tuple(model.output_shape) == (None, num_classes)
 
     layer_names = [layer.name for layer in model.layers]
     assert layer_names[0] == "landmark_sequence_input"
@@ -127,7 +129,7 @@ def test_build_default_bim_bilstm_shapes_names_and_budget() -> None:
 
     report = run_shape_self_check(model, batch_size=4)
     assert report["input_shape"] == (4, config.SEQUENCE_LENGTH, config.FEATURE_DIM)
-    assert report["output_shape"] == (4, 25)
+    assert report["output_shape"] == (4, num_classes)
     assert report["all_zero_sample_finite"] is True
     assert report["estimated_weights_mb"] < 15.0  # Comfortable margin under 20 MB Moodle cap
 

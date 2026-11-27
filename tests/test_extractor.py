@@ -10,6 +10,7 @@ import pytest
 from src.utils import config
 from src.vision.mediapipe_extractor import (
     LandmarkExtractor,
+    draw_landmarks_on_frame,
     get_expected_feature_dim,
     results_to_feature_vector,
 )
@@ -172,3 +173,91 @@ def test_real_mediapipe_blank_frame_smoke() -> None:
         assert vector.dtype == np.float32
         assert vector.shape == (config.FEATURE_DIM,)
         assert not np.isnan(vector).any()
+
+
+def test_draw_landmarks_on_frame_preserves_input_and_draws_skeleton() -> None:
+    frame_bgr = np.zeros((120, 160, 3), dtype=np.uint8)
+    fake_results = SimpleNamespace(
+        pose_landmarks=_make_landmarks(config.POSE_LANDMARKS, 0.3, include_visibility=True),
+        face_landmarks=None,
+        left_hand_landmarks=_make_landmarks(config.HAND_LANDMARKS, 0.4, include_visibility=False),
+        right_hand_landmarks=_make_landmarks(config.HAND_LANDMARKS, 0.5, include_visibility=False),
+    )
+    annotated = draw_landmarks_on_frame(frame_bgr, fake_results)
+    assert np.all(frame_bgr == 0)  # never mutates raw input frame
+    assert annotated.shape == frame_bgr.shape
+    assert int(annotated.sum()) > 0
+
+
+def test_prediction_worker_survives_transient_hand_dropout_and_resets_after_gap() -> None:
+    import time
+    from src.vision.prediction_worker import PredictionWorker
+
+    hand_results = SimpleNamespace(
+        pose_landmarks=_make_landmarks(config.POSE_LANDMARKS, 0.3, include_visibility=True),
+        face_landmarks=None,
+        left_hand_landmarks=None,
+        right_hand_landmarks=_make_landmarks(config.HAND_LANDMARKS, 0.5, include_visibility=False),
+    )
+    no_hand_results = SimpleNamespace(
+        pose_landmarks=_make_landmarks(config.POSE_LANDMARKS, 0.3, include_visibility=True),
+        face_landmarks=None,
+        left_hand_landmarks=None,
+        right_hand_landmarks=None,
+    )
+
+    # Sequence of 30 frames with a 2-frame motion-blur hand drop in the middle (frames 14-15),
+    # followed by 5 no-hand frames to trigger a true sign-boundary reset.
+    scripted = (
+        [hand_results] * 14
+        + [no_hand_results] * 2
+        + [hand_results] * 14
+        + [no_hand_results] * 5
+    )
+
+    class _ScriptedExtractor:
+        def __init__(self) -> None:
+            self.idx = 0
+
+        def extract(self, _frame_bgr: np.ndarray):
+            res = scripted[min(self.idx, len(scripted) - 1)]
+            self.idx += 1
+            return results_to_feature_vector(res), res
+
+        def close(self) -> None:
+            pass
+
+    class _RecorderAdapter:
+        def __init__(self) -> None:
+            self.predict_calls = 0
+            self.reset_calls = 0
+
+        def predict(self, seq: np.ndarray):
+            assert seq.shape == (config.SEQUENCE_LENGTH, config.FEATURE_DIM)
+            self.predict_calls += 1
+            return SimpleNamespace(class_id="hi", confidence=0.95, is_stable=True)
+
+        def reset(self) -> None:
+            self.reset_calls += 1
+
+    adapter = _RecorderAdapter()
+    worker = PredictionWorker(
+        adapter,
+        predict_every=1,
+        no_hands_reset_frames=5,
+        extractor_factory=_ScriptedExtractor,
+    )
+    worker.start()
+    dummy_frame = np.zeros((32, 32, 3), dtype=np.uint8)
+    try:
+        for _ in range(len(scripted)):
+            worker.submit(dummy_frame)
+            time.sleep(0.008)
+        time.sleep(0.05)
+    finally:
+        worker.stop()
+
+    # Despite the 2-frame mid-sign dropout, the 30-frame window completed and predicted,
+    # and the trailing 5-frame gap then reset the adapter cleanly once.
+    assert adapter.predict_calls >= 1
+    assert adapter.reset_calls == 1

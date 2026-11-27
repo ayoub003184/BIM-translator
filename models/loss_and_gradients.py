@@ -325,8 +325,11 @@ def compute_categorical_crossentropy(
     )
 
     if class_weights is not None:
-        validated_weights = _validate_class_weights(class_weights, num_classes)
-        weights_t = tf.constant(validated_weights, dtype=tf.float32)
+        if tf.is_tensor(class_weights):
+            weights_t = tf.cast(class_weights, tf.float32)
+        else:
+            validated_weights = _validate_class_weights(class_weights, num_classes)
+            weights_t = tf.constant(validated_weights, dtype=tf.float32)
         # Weight each sample by its unsmoothed ground-truth class distribution
         sample_weights = tf.reduce_sum(y_true_t * weights_t, axis=-1)
         per_sample_loss = per_sample_loss * sample_weights
@@ -381,8 +384,11 @@ def compute_focal_loss(
     per_class_loss = -smooth_targets * modulating_factor * tf.math.log(clipped_pred)
 
     if class_weights is not None:
-        validated_weights = _validate_class_weights(class_weights, num_classes)
-        weights_t = tf.constant(validated_weights, dtype=tf.float32)
+        if tf.is_tensor(class_weights):
+            weights_t = tf.cast(class_weights, tf.float32)
+        else:
+            validated_weights = _validate_class_weights(class_weights, num_classes)
+            weights_t = tf.constant(validated_weights, dtype=tf.float32)
         per_class_loss = per_class_loss * weights_t
 
     per_sample_loss = tf.reduce_sum(per_class_loss, axis=-1)
@@ -486,50 +492,41 @@ def train_step(
 
     x_tensor = tf.convert_to_tensor(x_np, dtype=tf.float32)
     y_tensor = tf.convert_to_tensor(y_one_hot, dtype=tf.float32)
+    weights_tensor = (
+        tf.constant(effective_weights, dtype=tf.float32)
+        if effective_weights is not None
+        else None
+    )
 
-    with tf.GradientTape() as tape:
-        y_pred = model(x_tensor, training=True)
-        data_loss = compute_loss(
-            y_tensor,
-            y_pred,
-            loss_name=cfg.loss_name,
-            label_smoothing=cfg.label_smoothing,
-            focal_gamma=cfg.focal_gamma,
-            class_weights=effective_weights,
-        )
-        reg_loss = (
-            tf.add_n([tf.cast(loss_term, tf.float32) for loss_term in model.losses])
-            if model.losses
-            else tf.constant(0.0, dtype=tf.float32)
-        )
-        total_loss = data_loss + reg_loss
-
-    trainable_vars = model.trainable_variables
-    gradients = tape.gradient(total_loss, trainable_vars)
-
-    if any(grad is None for grad in gradients):
-        missing_names = [
-            var.name for var, grad in zip(trainable_vars, gradients) if grad is None
-        ]
-        raise RuntimeError(
-            f"Disconnected gradient(s) detected for trainable variables: {missing_names}"
-        )
-
-    for var, grad in zip(trainable_vars, gradients):
-        if not bool(tf.reduce_all(tf.math.is_finite(grad)).numpy()):
-            raise FloatingPointError(
-                f"Non-finite gradient detected for variable '{var.name}'."
-            )
-
-    pre_clip_norm = tf.linalg.global_norm(gradients)
-    if cfg.clip_norm is not None:
-        gradients, _ = tf.clip_by_global_norm(gradients, cfg.clip_norm)
-        post_clip_norm = tf.linalg.global_norm(gradients)
+    compiled_fn = _get_compiled_train_step(
+        model=model,
+        optimizer=optimizer,
+        cfg=cfg,
+        has_class_weights=weights_tensor is not None,
+    )
+    if weights_tensor is not None:
+        (
+            total_loss,
+            data_loss,
+            reg_loss,
+            accuracy,
+            pre_clip_norm,
+            post_clip_norm,
+            all_finite,
+        ) = compiled_fn(x_tensor, y_tensor, weights_tensor)
     else:
-        post_clip_norm = pre_clip_norm
+        (
+            total_loss,
+            data_loss,
+            reg_loss,
+            accuracy,
+            pre_clip_norm,
+            post_clip_norm,
+            all_finite,
+        ) = compiled_fn(x_tensor, y_tensor)
 
-    optimizer.apply_gradients(zip(gradients, trainable_vars))
-    accuracy = compute_batch_accuracy(y_tensor, y_pred)
+    if not bool(all_finite.numpy()):
+        raise FloatingPointError("Non-finite gradient detected during train_step.")
 
     return {
         "loss": float(total_loss.numpy()),
@@ -540,6 +537,93 @@ def train_step(
         "clipped_grad_norm": float(post_clip_norm.numpy()),
         "batch_size": int(x_np.shape[0]),
     }
+
+
+def _get_compiled_train_step(
+    *,
+    model: Any,
+    optimizer: Any,
+    cfg: TrainingConfig,
+    has_class_weights: bool,
+):
+    """Return a cached ``tf.function`` training step bound to ``(model, optimizer, cfg)``."""
+    cache = getattr(model, "_bim_compiled_train_steps", None)
+    if cache is None:
+        cache = {}
+        setattr(model, "_bim_compiled_train_steps", cache)
+
+    key = (
+        id(optimizer),
+        cfg.loss_name,
+        cfg.label_smoothing,
+        cfg.focal_gamma,
+        cfg.clip_norm,
+        has_class_weights,
+    )
+    if key in cache:
+        return cache[key]
+
+    tf = _import_tf()
+
+    def _run_step(x_tensor, y_tensor, class_weights_tensor=None):
+        with tf.GradientTape() as tape:
+            y_pred = model(x_tensor, training=True)
+            data_loss = compute_loss(
+                y_tensor,
+                y_pred,
+                loss_name=cfg.loss_name,
+                label_smoothing=cfg.label_smoothing,
+                focal_gamma=cfg.focal_gamma,
+                class_weights=class_weights_tensor,
+            )
+            reg_loss = (
+                tf.add_n([tf.cast(loss_term, tf.float32) for loss_term in model.losses])
+                if model.losses
+                else tf.constant(0.0, dtype=tf.float32)
+            )
+            total_loss = data_loss + reg_loss
+
+        trainable_vars = model.trainable_variables
+        gradients = tape.gradient(total_loss, trainable_vars)
+
+        if any(grad is None for grad in gradients):
+            missing_names = [
+                var.name for var, grad in zip(trainable_vars, gradients) if grad is None
+            ]
+            raise RuntimeError(
+                f"Disconnected gradient(s) detected for trainable variables: {missing_names}"
+            )
+
+        all_finite = tf.reduce_all(
+            tf.stack([tf.reduce_all(tf.math.is_finite(grad)) for grad in gradients])
+        )
+        pre_clip_norm = tf.linalg.global_norm(gradients)
+        if cfg.clip_norm is not None:
+            clipped_grads, _ = tf.clip_by_global_norm(gradients, cfg.clip_norm)
+            post_clip_norm = tf.linalg.global_norm(clipped_grads)
+        else:
+            clipped_grads = gradients
+            post_clip_norm = pre_clip_norm
+
+        def _apply():
+            optimizer.apply_gradients(zip(clipped_grads, trainable_vars))
+            return tf.constant(True)
+
+        tf.cond(all_finite, _apply, lambda: tf.constant(False))
+        accuracy = compute_batch_accuracy(y_tensor, y_pred)
+        return (
+            total_loss,
+            data_loss,
+            reg_loss,
+            accuracy,
+            pre_clip_norm,
+            post_clip_norm,
+            all_finite,
+        )
+
+    compiled = tf.function(_run_step, reduce_retracing=True)
+    cache[key] = compiled
+    return compiled
 
 
 def eval_step(

@@ -3,10 +3,22 @@
 The worker only reads frames and sends them out with a Qt signal.
 It never touches any widget: only the GUI thread may do that.
 """
+import platform
+
 import cv2
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.utils import config
+
+
+def _open_capture(camera_index: int) -> cv2.VideoCapture:
+    """Open webcam cleanly; prefer DirectShow on Windows to avoid MSMF COM stalls."""
+    if platform.system() == "Windows" and hasattr(cv2, "CAP_DSHOW"):
+        cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+        if cap.isOpened():
+            return cap
+        cap.release()
+    return cv2.VideoCapture(camera_index)
 
 
 class CameraWorker(QThread):
@@ -22,7 +34,7 @@ class CameraWorker(QThread):
 
     def run(self) -> None:
         """Runs in the background thread after start() is called."""
-        capture = cv2.VideoCapture(self.camera_index)
+        capture = _open_capture(self.camera_index)
         if not capture.isOpened():
             self.error.emit(f"Camera {self.camera_index} not found or already in use.")
             return
@@ -35,10 +47,13 @@ class CameraWorker(QThread):
                     self.error.emit("Lost connection to the camera.")
                     break
                 self.frame_ready.emit(frame)
+                self.msleep(15)
         finally:
             capture.release()  # always release, even after an error
 
     def stop(self) -> None:
         """Asks the loop to end and waits until the camera is released."""
         self._running = False
-        self.wait()
+        if not self.wait(3000):
+            self.terminate()
+            self.wait(1000)

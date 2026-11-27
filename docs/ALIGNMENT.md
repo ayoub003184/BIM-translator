@@ -10,7 +10,7 @@ This is a temporary working table. Both teams use it to agree on shared values b
 
 **Status key:** `❓ Open` · `💬 Discussing` · `✅ Agreed`
 
-> The final gloss list is still being selected by Team 2 (Data). The items below are about format and rules, so they don't depend on which glosses we pick.
+> The final vocabulary is the complete official 117-gloss BIM-SIGN Pose list in `data/bim_dictionary.json`.
 
 ---
 
@@ -18,7 +18,7 @@ This is a temporary working table. Both teams use it to agree on shared values b
 
 | # | Item | Proposal | Team 1 | Team 2 | Status |
 |---|------|----------|--------|--------|--------|
-| 1 | Dataset | **BIM-SIGN Pose** ([zenodo.org/records/21631884](https://zenodo.org/records/21631884)), CC BY-NC 4.0. It has 117 glosses, ~130 clips each, MediaPipe Holistic keypoints and no videos. Team 2 picks 20–25 glosses. Any self-recorded data is an optional, separately labelled supplement. Licence and provenance go in Team 2's dataset summary. | | ✅ yes | ❓ Open |
+| 1 | Dataset | **BIM-SIGN Pose** ([zenodo.org/records/21631884](https://zenodo.org/records/21631884)), CC BY-NC 4.0. The final model uses all 117 glosses. Any self-recorded data is an optional, separately labelled supplement. Licence and provenance go in Team 2's dataset summary. | | ✅ yes | ❓ Open |
 | 2 | Feature version | Use **raw `landmarks_full_1662`**, not `normalized_1662` or `keypoints_258`, so the live extractor can reproduce it exactly. | | ✅ yes | ❓ Open |
 | 3 | Landmark order and `feature_dim` | pose 33×4 → face 468×3 → left hand 21×3 → right hand 21×3 = **1662**. Team 2 will verify this against the dataset docs. | | ✅ yes | ❓ Open |
 | 4 | Normalization | Training normalization (if any) is recorded in `preprocessing.json`, and the app applies exactly the same step at inference. | | ✅ yes | ❓ Open |
@@ -43,7 +43,7 @@ This is a temporary working table. Both teams use it to agree on shared values b
 | 13 | Confidence and stability | Show a subtitle only when confidence ≥ **0.80** and the same class wins **≥ 4 of the last 5** predictions. To be tuned on validation results. | | ✅ yes | ❓ Open |
 | 14 | Model package | `models/weights/bim_bilstm.keras` (Keras 3 format), `label_map.json` and `preprocessing.json`, plus a checksum or version. | | ✅ yes | ❓ Open |
 | 15 | Environment | Python 3.11, tensorflow 2.19.1, keras 3.15.1, numpy 1.26.4, mediapipe 0.10.21 (see `requirements.txt`). The demo may run on a MacBook. | | ✅ yes | ❓ Open |
-| 16 | Size limit | Moodle limit is 20 MB. Keypoints (~650 MB for 25 glosses) go via drive link. The model and metadata must stay small. Weight budget? | | ✅ yes | ❓ Open |
+| 16 | Size limit | Moodle limit is 20 MB. The full 117-class keypoint dataset must stay in shared storage; only the model package and metadata belong in the small submission archive. Weight budget? | | ✅ yes | ❓ Open |
 | 17 | Timeline | First loadable checkpoint and inference example: Day 3? Team 2 uses a dummy model with the same input and output until then. | | ✅ yes | ❓ Open |
 | 18 | Model package format | Team 2 adopts Team 1's format from `models/export_package.py` (bim_bilstm.keras, label_map.json, preprocessing.json, package_manifest.json). The app loads it with `load_model_package()` and preprocesses with `apply_preprocessing()`, so training and live inference share one implementation. | | ✅ yes | ❓ Open |
 

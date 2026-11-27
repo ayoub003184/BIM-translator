@@ -17,6 +17,7 @@ from models.export_package import (
     compute_file_sha256,
     export_model_package,
     load_model_package,
+    normalize_signer_centered,
     verify_model_package,
 )
 from models.inference_demo import predict_single_sequence
@@ -114,10 +115,10 @@ def test_compute_balanced_class_weights_handles_imbalance() -> None:
 def test_label_map_and_preprocessing_payloads_match_dictionary() -> None:
     label_map = build_label_map_payload(config.DICTIONARY_PATH)
     expected_ids = get_class_ids(config.DICTIONARY_PATH)
-    assert label_map["num_classes"] == len(expected_ids) == 25
+    assert label_map["num_classes"] == len(expected_ids) == 117
     assert label_map["index_to_id"] == expected_ids
-    assert label_map["id_to_index"]["hi"] == 0
-    assert label_map["index_to_label_ms"][0] == "Hai"
+    assert label_map["id_to_index"]["abang"] == 0
+    assert label_map["index_to_label_ms"][0] == "Abang"
 
     preproc_none = build_preprocessing_payload()
     assert preproc_none["sequence_length"] == config.SEQUENCE_LENGTH
@@ -144,16 +145,64 @@ def test_zscore_preprocessing_scales_consistently() -> None:
     np.testing.assert_allclose(scaled, 1.0, atol=1e-6)
 
 
+def test_signer_centered_normalization_is_zoom_and_shift_invariant() -> None:
+    rng = np.random.default_rng(7)
+    studio = np.zeros((1, 30, 1662), dtype=np.float32)
+    pose = studio[:, :, :132].reshape(1, 30, 33, 4)
+    face = studio[:, :, 132:1536].reshape(1, 30, 468, 3)
+    lh = studio[:, :, 1536:1599].reshape(1, 30, 21, 3)
+
+    # Realistic studio upper body (shoulder width ~0.25)
+    pose[:, :, :23, :3] = rng.uniform(0.35, 0.65, size=(1, 30, 23, 3)).astype(np.float32)
+    pose[:, :, 11, :2] = [0.625, 0.42]
+    pose[:, :, 12, :2] = [0.375, 0.42]
+    pose[:, :, :23, 3] = 0.95
+    pose[:, :, 23:, :3] = 0.85  # hips/legs visible in studio
+    pose[:, :, 23:, 3] = 0.90
+
+    face[:, :, :, :3] = rng.uniform(0.44, 0.56, size=(1, 30, 468, 3)).astype(np.float32)
+    face[:, :, 234, :2] = [0.45, 0.30]
+    face[:, :, 454, :2] = [0.55, 0.30]
+    lh[:, :, :, :3] = rng.uniform(0.40, 0.55, size=(1, 30, 21, 3)).astype(np.float32)
+
+    # Simulate laptop webcam: 2.2x closer zoom, shifted (+0.12, +0.18), noisy off-screen hips
+    laptop = studio.copy()
+    lp = laptop[:, :, :132].reshape(1, 30, 33, 4)
+    lf = laptop[:, :, 132:1536].reshape(1, 30, 468, 3)
+    llh = laptop[:, :, 1536:1599].reshape(1, 30, 21, 3)
+
+    zoom = 2.2
+    shift = np.array([0.12, 0.18], dtype=np.float32)
+    lp[:, :, :23, :2] = (lp[:, :, :23, :2] - 0.5) * zoom + 0.5 + shift
+    lp[:, :, :23, 2] *= zoom
+    lp[:, :, 23:, :] = 2.5  # desk-occluded garbage lower body
+    lf[:, :, :, :2] = (lf[:, :, :, :2] - 0.5) * zoom + 0.5 + shift
+    lf[:, :, :, 2] *= zoom
+    llh[:, :, :, :2] = (llh[:, :, :, :2] - 0.5) * zoom + 0.5 + shift
+    llh[:, :, :, 2] *= zoom
+
+    norm_studio = normalize_signer_centered(studio)
+    norm_laptop = normalize_signer_centered(laptop)
+    np.testing.assert_allclose(norm_studio, norm_laptop, atol=1e-4)
+
+
 def test_predict_single_sequence_with_stub_callable() -> None:
+    label_map = build_label_map_payload(config.DICTIONARY_PATH)
+    num_classes = label_map["num_classes"]
+    target_index = label_map["id_to_index"]["terima_kasih"]
+
     class _StubModel:
         input_shape = (None, config.SEQUENCE_LENGTH, config.FEATURE_DIM)
 
         def __call__(self, batch: np.ndarray, training: bool = False) -> np.ndarray:
-            probs = np.full((batch.shape[0], 25), 0.01 / 24.0, dtype=np.float32)
-            probs[:, 4] = 0.99  # terima_kasih
+            probs = np.full(
+                (batch.shape[0], num_classes),
+                0.01 / (num_classes - 1),
+                dtype=np.float32,
+            )
+            probs[:, target_index] = 0.99
             return probs
 
-    label_map = build_label_map_payload(config.DICTIONARY_PATH)
     preproc = build_preprocessing_payload()
     dummy_seq = np.zeros((config.SEQUENCE_LENGTH, config.FEATURE_DIM), dtype=np.float32)
 
@@ -164,7 +213,7 @@ def test_predict_single_sequence_with_stub_callable() -> None:
         preproc,
         top_k=3,
     )
-    assert result["class_index"] == 4
+    assert result["class_index"] == target_index
     assert result["class_id"] == "terima_kasih"
     assert result["label_ms"] == "Terima kasih"
     assert result["confidence"] == pytest.approx(0.99, abs=1e-5)
@@ -225,10 +274,11 @@ def test_train_step_updates_weights_and_reduces_loss() -> None:
 
 @REQUIRES_TF_KERAS
 def test_export_verify_reload_and_tamper_detection(tmp_path: Path) -> None:
+    num_classes = len(get_class_ids(config.DICTIONARY_PATH))
     model = build_bim_bilstm(
         sequence_length=config.SEQUENCE_LENGTH,
         feature_dim=config.FEATURE_DIM,
-        num_classes=25,
+        num_classes=num_classes,
         lstm_units=(32,),
         dense_units=(32,),
         projection_dim=64,

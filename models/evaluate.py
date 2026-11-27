@@ -238,13 +238,29 @@ def benchmark_inference_latency(
     rng = np.random.default_rng(seed)
     sample = rng.standard_normal((1, seq_len, feat_dim)).astype(np.float32)
 
+    infer_fn = lambda s: model(s, training=False)
+    try:
+        import tensorflow as tf
+
+        if isinstance(model, tf.Module):
+
+            @tf.function(reduce_retracing=True)
+            def _compiled_infer(s):
+                return model(s, training=False)
+
+            infer_fn = _compiled_infer
+    except Exception:
+        pass
+
     for _ in range(max(0, num_warmup)):
-        _ = model(sample, training=False)
+        out = infer_fn(sample)
+        if hasattr(out, "numpy"):
+            _ = out.numpy()
 
     timings_ms: list[float] = []
     for _ in range(num_runs):
         t0 = time.perf_counter()
-        out = model(sample, training=False)
+        out = infer_fn(sample)
         if hasattr(out, "numpy"):
             _ = out.numpy()
         timings_ms.append((time.perf_counter() - t0) * 1000.0)

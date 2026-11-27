@@ -29,7 +29,11 @@ if __package__ in (None, ""):
     if str(_PROJECT_ROOT) not in sys.path:
         sys.path.insert(0, str(_PROJECT_ROOT))
 
-from models.export_package import apply_preprocessing, build_preprocessing_payload
+from models.export_package import (
+    apply_preprocessing,
+    build_preprocessing_payload,
+    normalize_signer_centered,
+)
 from models.loss_and_gradients import compute_balanced_class_weights
 from src.utils import config
 from src.utils.vocabulary import get_class_ids, get_id_to_index
@@ -565,7 +569,16 @@ def load_dataset_splits(
     )
 
     norm_key = normalization.strip().lower()
-    norm_params = _fit_train_zscore_params(train_split.X) if norm_key == "zscore" else None
+    if norm_key == "signer_zscore":
+        centered_train = normalize_signer_centered(train_split.X)
+        norm_params = _fit_train_zscore_params(centered_train)
+    elif norm_key == "zscore":
+        centered_train = None
+        norm_params = _fit_train_zscore_params(train_split.X)
+    else:
+        centered_train = None
+        norm_params = None
+
     preprocessing_config = build_preprocessing_payload(
         sequence_length=sequence_length,
         feature_dim=feature_dim,
@@ -578,9 +591,19 @@ def load_dataset_splits(
         },
     )
 
-    for split in (train_split, val_split, test_split):
-        if len(split) > 0:
-            split.X = apply_preprocessing(split.X, preprocessing_config)
+    if norm_key == "signer_zscore" and centered_train is not None and len(train_split) > 0:
+        mean = np.asarray(norm_params["mean"], dtype=np.float32)
+        std = np.asarray(norm_params["std"], dtype=np.float32)
+        eps = np.float32(norm_params.get("eps", 1e-6))
+        safe_std = np.where(std < eps, np.float32(1.0), std)
+        train_split.X = ((centered_train - mean) / safe_std).astype(np.float32, copy=False)
+        for split in (val_split, test_split):
+            if len(split) > 0:
+                split.X = apply_preprocessing(split.X, preprocessing_config)
+    else:
+        for split in (train_split, val_split, test_split):
+            if len(split) > 0:
+                split.X = apply_preprocessing(split.X, preprocessing_config)
 
     class_weights = compute_balanced_class_weights(
         train_split.y,

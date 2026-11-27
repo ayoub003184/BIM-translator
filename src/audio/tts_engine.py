@@ -10,9 +10,12 @@ from src.utils import config
 
 
 def _find_voice(candidates, describe):
-    """Returns (voice, language): Malay first, then Indonesian, else (None, "")."""
-    for language, keys in (("Malay", ("malay", "ms_my", "ms-my")),
-                           ("Indonesian", ("indonesian", "id_id", "id-id"))):
+    """Returns (voice, language): English (US/GB/general) first, else (None, '')."""
+    for language, keys in (
+        ("English (US)", ("en_us", "en-us", "zira", "david", "samantha")),
+        ("English (UK)", ("en_gb", "en-gb", "hazel", "george", "daniel")),
+        ("English", ("english", "en_au", "en-au", "en_ca", "en-ca")),
+    ):
         for voice in candidates:
             if any(key in describe(voice).lower() for key in keys):
                 return voice, language
@@ -21,8 +24,8 @@ def _find_voice(candidates, describe):
 
 def _voice_status(voice_name, language) -> str:
     if voice_name:
-        return f"{language} voice: {voice_name}"
-    return "No Malay or Indonesian voice installed; using the default voice"
+        return f"{language}"
+    return "Default system voice"
 
 
 def _mac_backend():

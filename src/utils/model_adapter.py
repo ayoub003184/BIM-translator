@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from models.export_package import apply_preprocessing
 from src.utils import config
 
 
@@ -127,11 +128,29 @@ class ModelAdapter:
 
         self.metadata = _read_json(preprocessing_path)
         self._check_metadata(model_path)
-        self.model_version = str(self.metadata.get("model_version", "unknown"))
+        manifest_path = model_path.parent / "package_manifest.json"
+        manifest_version = None
+        if manifest_path.is_file():
+            try:
+                manifest_version = _read_json(manifest_path).get("package_version")
+            except ModelLoadError:
+                manifest_version = None
+        self.model_version = str(
+            self.metadata.get("model_version") or manifest_version or "v1.0"
+        )
         self.class_ids, self.labels_ms = _read_label_map(label_map_path)
         self.model = _load_keras_model(model_path)
         self._check_model_shape()
-        self.stability = StabilityFilter()
+        self._fast_infer = _build_fast_infer(self.model)
+        self.stability = StabilityFilter(
+            threshold=float(
+                self.metadata.get("confidence_threshold", config.CONFIDENCE_THRESHOLD)
+            ),
+            window=int(self.metadata.get("stability_window", config.STABILITY_WINDOW)),
+            min_agree=int(
+                self.metadata.get("stability_min_agree", config.STABILITY_MIN_AGREE)
+            ),
+        )
 
     def _check_metadata(self, model_path: Path) -> None:
         for key, expected in (("sequence_length", config.SEQUENCE_LENGTH),
@@ -155,8 +174,12 @@ class ModelAdapter:
 
     def predict(self, sequence: np.ndarray) -> Prediction:
         check_sequence_shape(sequence)
-        batch = np.expand_dims(sequence.astype(np.float32, copy=False), axis=0)  # (1, 30, 1662)
-        probabilities = np.asarray(self.model(batch, training=False))[0]
+        batch = apply_preprocessing(
+            sequence,
+            self.metadata,
+            allow_single_sample=True,
+        )
+        probabilities = np.asarray(self._fast_infer(batch))[0]
         class_index = int(np.argmax(probabilities))
         confidence = float(probabilities[class_index])
         return Prediction(
@@ -182,9 +205,14 @@ def _read_json(path: Path) -> dict:
 
 def _read_label_map(path: Path) -> tuple[list[str], list[str]]:
     """Class IDs in model output order, plus their Malay labels from the dictionary."""
-    classes = _read_json(path).get("classes")
+    payload = _read_json(path)
+    # ``index_to_id`` is the canonical trainer/export format. ``classes`` is
+    # retained for compatibility with early Team 1 model packages.
+    classes = payload.get("index_to_id", payload.get("classes"))
     if not isinstance(classes, list) or not classes:
-        raise ModelLoadError("label_map.json needs a non-empty 'classes' list.")
+        raise ModelLoadError(
+            "label_map.json needs a non-empty 'index_to_id' (or legacy 'classes') list."
+        )
     try:
         from src.utils.vocabulary import load_vocabulary
         labels = {entry["id"]: entry["label_ms"] for entry in load_vocabulary()}
@@ -202,6 +230,20 @@ def _load_keras_model(path: Path):
         return keras.models.load_model(path, compile=False)
     except Exception as exc:
         raise ModelLoadError(f"Cannot load {path.name}: {exc}") from exc
+
+
+def _build_fast_infer(model):
+    """Compile forward inference with tf.function (~4 ms vs ~300 ms eager on CPU)."""
+    try:
+        import tensorflow as tf
+
+        @tf.function(reduce_retracing=True)
+        def _infer(batch):
+            return model(batch, training=False)
+
+        return _infer
+    except Exception:
+        return lambda batch: model(batch, training=False)
 
 
 def _sha256(path: Path) -> str:
