@@ -12,6 +12,7 @@ from src.vision.mediapipe_extractor import (
     LandmarkExtractor,
     draw_landmarks_on_frame,
     get_expected_feature_dim,
+    match_training_aspect,
     results_to_feature_vector,
 )
 
@@ -187,6 +188,21 @@ def test_draw_landmarks_on_frame_preserves_input_and_draws_skeleton() -> None:
     assert np.all(frame_bgr == 0)  # never mutates raw input frame
     assert annotated.shape == frame_bgr.shape
     assert int(annotated.sum()) > 0
+
+
+def test_match_training_aspect_rescales_vertical_axis_and_keeps_missing_zero() -> None:
+    vec = np.zeros((config.FEATURE_DIM,), dtype=np.float32)
+    vec[0] = 0.40  # pose[0].x
+    vec[1] = 0.30  # pose[0].y (above center 0.5)
+    vec[3] = 0.90  # pose[0].visibility
+    # 16:9 frame (1280x720) -> no change
+    same = match_training_aspect(vec, 1280, 720)
+    np.testing.assert_allclose(same, vec, atol=1e-6)
+    # 4:3 webcam frame (640x480) -> y distance from 0.5 scales by (16/9)/(4/3) = 4/3
+    rescaled = match_training_aspect(vec, 640, 480)
+    assert rescaled[0] == pytest.approx(0.40)
+    assert rescaled[1] == pytest.approx(0.5 + (0.30 - 0.5) * (4.0 / 3.0), abs=1e-5)
+    assert np.all(rescaled[132:] == 0.0)  # missing face/hands remain zero
 
 
 def test_prediction_worker_survives_transient_hand_dropout_and_resets_after_gap() -> None:

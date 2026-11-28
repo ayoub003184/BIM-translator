@@ -44,7 +44,7 @@ from src.utils.translations import format_bilingual
 from src.vision.camera_worker import CameraWorker
 from src.vision.mediapipe_extractor import draw_landmarks_on_frame
 from src.vision.prediction_worker import default_extractor_factory, detected_groups
-from src.vision.sign_capture import SignCapture, resample_complete_sign
+from src.vision.sign_capture import SignCapture, has_active_signing_hand, resample_complete_sign
 
 VIDEO_EXTENSIONS = (".mp4", ".webm", ".avi", ".mov")
 
@@ -432,6 +432,8 @@ class _PracticeExtractorWorker(QThread):
                     self.error.emit(f"Extraction failed: {exc}")
                     continue
                 groups = detected_groups(results)
+                raw_hand = bool(groups.get("left_hand") or groups.get("right_hand"))
+                groups["hands_active"] = has_active_signing_hand(vector, raw_hand)
                 self.overlay_ready.emit(results, groups)
                 self.vector_ready.emit(vector)
         finally:
@@ -640,7 +642,7 @@ class PracticeView(QWidget):
             self.camera_worker.start()
 
     def _on_overlay_ready(self, results, groups: dict) -> None:
-        has_hand = bool(groups.get("left_hand") or groups.get("right_hand"))
+        has_hand = bool(groups.get("hands_active", groups.get("left_hand") or groups.get("right_hand")))
         self._hands_visible = has_hand
         if has_hand:
             self._no_hands_streak = 0

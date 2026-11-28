@@ -10,7 +10,7 @@ import threading
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.utils import config
-from src.vision.sign_capture import SignCapture, resample_complete_sign
+from src.vision.sign_capture import SignCapture, has_active_signing_hand, resample_complete_sign
 
 
 def default_extractor_factory():
@@ -105,7 +105,8 @@ class PredictionWorker(QThread):
                     # Always emit overlay_ready so face tracking is visible even before hands rise
                     self.overlay_ready.emit(results)
 
-                    has_hand = groups["left_hand"] or groups["right_hand"]
+                    raw_hand = groups["left_hand"] or groups["right_hand"]
+                    has_hand = has_active_signing_hand(vector, raw_hand)
                     groups["hands_active"] = has_hand
                     self.landmarks_ready.emit(groups)
                     complete = capture.push(vector, has_hand, time.monotonic())

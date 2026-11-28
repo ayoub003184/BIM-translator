@@ -50,6 +50,115 @@ class SignCapture:
         return None
 
 
+def has_active_signing_hand(vector: np.ndarray, has_raw_hand: bool) -> bool:
+    """Return True when at least one detected hand is above the lap/desk resting zone.
+
+    On laptop webcams and portrait videos, lowered hands resting on the user's
+    lap or desk often remain visible near the bottom edge of the frame. Treating
+    hands below ``shoulder_mid_y + 1.50 * shoulder_width_x`` (in 16:9-normalized
+    coordinates) as lowered lets ``SignCapture`` finish cleanly as soon as the
+    signer lowers their hands after a gesture.
+    """
+    if not has_raw_hand:
+        return False
+    arr = np.asarray(vector, dtype=np.float32)
+    if arr.shape != (config.FEATURE_DIM,):
+        return has_raw_hand
+    pose = arr[:132].reshape(33, 4)
+    if pose[11, 3] <= 0.2 or pose[12, 3] <= 0.2:
+        return has_raw_hand
+    sw_x = abs(float(pose[11, 0] - pose[12, 0]))
+    if sw_x < 0.05:
+        return has_raw_hand
+    sh_y = 0.5 * float(pose[11, 1] + pose[12, 1])
+    waist_y = sh_y + 1.50 * sw_x
+
+    lh = arr[1536:1599].reshape(21, 3)
+    rh = arr[1599:1662].reshape(21, 3)
+    for hand in (lh, rh):
+        if np.any(hand != 0.0):
+            hy = 0.5 * float(hand[0, 1] + hand[9, 1])
+            if hy <= waist_y:
+                return True
+    return False
+
+
+def _clean_gesture_episode(arr: np.ndarray) -> np.ndarray:
+    """Strip passive lap-resting hands and isolate the primary active signing bout."""
+    seq = np.array(arr, dtype=np.float32, copy=True)
+    num_frames = len(seq)
+    if num_frames < 4:
+        return seq
+
+    pose = seq[:, :132].reshape(num_frames, 33, 4)
+    lh = seq[:, 1536:1599].reshape(num_frames, 21, 3)
+    rh = seq[:, 1599:1662].reshape(num_frames, 21, 3)
+
+    sh_ok = (
+        (pose[:, 11, 3] > 0.2)
+        & (pose[:, 12, 3] > 0.2)
+        & (np.abs(pose[:, 11, 0] - pose[:, 12, 0]) > 0.05)
+    )
+    if not np.any(sh_ok):
+        return seq
+
+    ls = pose[sh_ok, 11, :2]
+    rs = pose[sh_ok, 12, :2]
+    sw = max(float(np.median(np.abs(ls[:, 0] - rs[:, 0]))), 0.10)
+    sh_y = float(np.median(0.5 * (ls[:, 1] + rs[:, 1])))
+
+    # 1. Zero frames where a hand sits in the lap/stomach resting zone
+    waist_y = sh_y + 1.50 * sw
+    for hand_arr in (lh, rh):
+        h_on = np.any(hand_arr != 0.0, axis=(-1, -2))
+        if np.any(h_on):
+            hy = 0.5 * (hand_arr[:, 0, 1] + hand_arr[:, 9, 1])
+            resting = h_on & (hy > waist_y)
+            rh_active = np.any(rh != 0.0, axis=(-1, -2)) & (
+                0.5 * (rh[:, 0, 1] + rh[:, 9, 1]) <= waist_y
+            )
+            if np.any(h_on & ~resting) or (hand_arr is lh and np.any(rh_active)):
+                hand_arr[resting] = 0.0
+
+    # 2. Zero passive desk/waist-resting left hand during 1-handed right-hand signs
+    lh_on = np.any(lh != 0.0, axis=(-1, -2))
+    rh_on = np.any(rh != 0.0, axis=(-1, -2))
+    if np.any(lh_on) and np.any(rh_on):
+        lh_hy = 0.5 * (lh[lh_on, 0, 1] + lh[lh_on, 9, 1])
+        rh_hy = 0.5 * (rh[rh_on, 0, 1] + rh[rh_on, 9, 1])
+        lh_span = (
+            float(np.ptp(lh[lh_on, 8, :2], axis=0).sum()) if len(lh_hy) > 1 else 0.0
+        )
+        rh_span = (
+            float(np.ptp(rh[rh_on, 8, :2], axis=0).sum()) if len(rh_hy) > 1 else 0.0
+        )
+        if (
+            float(np.min(lh_hy)) > sh_y + 1.10 * sw
+            and float(np.min(rh_hy)) < sh_y + 0.15 * sw
+            and float(np.median(lh_hy) - np.median(rh_hy)) > 0.75 * sw
+            and lh_span < 0.40 * max(rh_span, 0.05)
+        ):
+            lh[:] = 0.0
+            lh_on[:] = False
+
+    # 3. Isolate primary contiguous active bout when separated by >=6 empty frames
+    any_h = lh_on | rh_on
+    idx = np.flatnonzero(any_h)
+    if len(idx) >= 2:
+        gaps = np.where(np.diff(idx) >= 6)[0]
+        bouts: list[tuple[int, int]] = []
+        start_i = 0
+        for g in gaps:
+            bouts.append((int(idx[start_i]), int(idx[g]) + 1))
+            start_i = int(g) + 1
+        bouts.append((int(idx[start_i]), int(idx[-1]) + 1))
+        best_s0, best_s1 = max(bouts, key=lambda b: int(any_h[b[0] : b[1]].sum()))
+        if best_s1 - best_s0 >= 2 and int(any_h[best_s0:best_s1].sum()) >= 2:
+            seq = seq[best_s0:best_s1]
+
+    return seq
+
+
 def resample_complete_sign(frames, target_length=config.SEQUENCE_LENGTH):
     """Sample the whole trajectory uniformly, including both endpoints.
 
@@ -59,5 +168,6 @@ def resample_complete_sign(frames, target_length=config.SEQUENCE_LENGTH):
     arr = np.asarray(frames, dtype=np.float32)
     if arr.ndim != 2 or len(arr) < 2 or arr.shape[1] != config.FEATURE_DIM or not np.isfinite(arr).all():
         raise ValueError("Expected a finite complete sign with at least two landmark frames.")
-    indices = np.rint(np.linspace(0, len(arr) - 1, target_length)).astype(int)
-    return arr[indices]
+    cleaned = _clean_gesture_episode(arr)
+    indices = np.rint(np.linspace(0, len(cleaned) - 1, target_length)).astype(int)
+    return cleaned[indices]

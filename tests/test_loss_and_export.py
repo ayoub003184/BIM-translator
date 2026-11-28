@@ -270,6 +270,7 @@ def test_train_step_updates_weights_and_reduces_loss() -> None:
         num_classes=5,
         lstm_units=(16,),
         dense_units=(16,),
+        dropout_rate=0.0,
     )
     report = run_dummy_training_check(
         model,
