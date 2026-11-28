@@ -120,7 +120,7 @@ def _clean_gesture_episode(arr: np.ndarray) -> np.ndarray:
             if np.any(h_on & ~resting) or (hand_arr is lh and np.any(rh_active)):
                 hand_arr[resting] = 0.0
 
-    # 2. Zero passive desk/waist-resting left hand during 1-handed right-hand signs
+    # 2. Zero passive desk/waist-resting hand during 1-handed signs (left or right)
     lh_on = np.any(lh != 0.0, axis=(-1, -2))
     rh_on = np.any(rh != 0.0, axis=(-1, -2))
     if np.any(lh_on) and np.any(rh_on):
@@ -140,6 +140,14 @@ def _clean_gesture_episode(arr: np.ndarray) -> np.ndarray:
         ):
             lh[:] = 0.0
             lh_on[:] = False
+        elif (
+            float(np.min(rh_hy)) > sh_y + 1.10 * sw
+            and float(np.min(lh_hy)) < sh_y + 0.15 * sw
+            and float(np.median(rh_hy) - np.median(lh_hy)) > 0.75 * sw
+            and rh_span < 0.40 * max(lh_span, 0.05)
+        ):
+            rh[:] = 0.0
+            rh_on[:] = False
 
     # 3. Isolate primary contiguous active bout when separated by >=6 empty frames
     any_h = lh_on | rh_on

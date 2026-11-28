@@ -16,12 +16,13 @@ from src.vision.sign_capture import SignCapture, has_active_signing_hand, resamp
 def default_extractor_factory():
     # Imported here so MediaPipe loads inside the worker thread that uses it.
     # model_complexity=1 gives crisp 3D shoulder, 468-face, and 21-hand landmarks
-    # at ~18-22 FPS on CPU while the GUI runs asynchronously on its own thread.
+    # at ~18-22 FPS on CPU; lower tracking threshold (0.35) keeps both hands
+    # locked during overlapping 2-handed signs like 'apa' (index on open palm).
     from src.vision.mediapipe_extractor import LandmarkExtractor
     return LandmarkExtractor(
         model_complexity=1,
-        min_detection_confidence=0.5,
-        min_tracking_confidence=0.5,
+        min_detection_confidence=0.45,
+        min_tracking_confidence=0.35,
     )
 
 

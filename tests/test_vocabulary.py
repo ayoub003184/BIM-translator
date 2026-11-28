@@ -30,6 +30,10 @@ def _write_dict(tmp_path: Path, payload: object) -> Path:
 def test_load_project_dictionary_succeeds() -> None:
     entries = load_vocabulary()
     assert len(entries) == 117
+    ids = {entry["id"] for entry in entries}
+    assert "panas" in ids
+    assert "panas_2" not in ids
+    assert "saya_sayang_awak" in ids
     assert entries[0]["id"] == "abang"
     assert entries[0]["label_ms"] == "Abang"
     assert set(entries[0].keys()) == {"id", "label_ms", "category", "preview_asset"}

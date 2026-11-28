@@ -506,12 +506,6 @@
       "preview_asset": "assets/sign_previews/panas.gif"
     },
     {
-      "id": "panas_2",
-      "label_ms": "Panas (varian 2)",
-      "category": "adjective",
-      "preview_asset": "assets/sign_previews/panas_2.gif"
-    },
-    {
       "id": "pandai",
       "label_ms": "Pandai",
       "category": "adjective",
@@ -612,6 +606,12 @@
       "label_ms": "Saya",
       "category": "pronoun",
       "preview_asset": "assets/sign_previews/saya.gif"
+    },
+    {
+      "id": "saya_sayang_awak",
+      "label_ms": "Saya sayang awak",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/saya_sayang_awak.gif"
     },
     {
       "id": "sejuk",

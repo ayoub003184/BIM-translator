@@ -59,7 +59,6 @@ CLIP_SPECS: tuple[VideoClipSpec, ...] = (
     # --- Official Unit PBIM MFD - Cuaca, Jadual & Pekerjaan ---
     VideoClipSpec("panas", "IO2fKm3pn1Q", 51.2, 53.7, (0.22, 0.02, 0.78, 0.96), "Unit PBIM MFD"),
     VideoClipSpec("sejuk", "IO2fKm3pn1Q", 54.4, 56.9, (0.22, 0.02, 0.78, 0.96), "Unit PBIM MFD"),
-    VideoClipSpec("panas_2", "IO2fKm3pn1Q", 61.4, 63.9, (0.22, 0.02, 0.78, 0.96), "Unit PBIM MFD"),
     VideoClipSpec("hujan", "IO2fKm3pn1Q", 64.7, 67.3, (0.22, 0.02, 0.78, 0.96), "Unit PBIM MFD"),
     VideoClipSpec("hari", "tla0SRJuphs", 33.9, 36.3, (0.22, 0.02, 0.78, 0.96), "Unit PBIM MFD"),
     VideoClipSpec("esok", "tla0SRJuphs", 68.9, 71.7, (0.22, 0.02, 0.78, 0.96), "Unit PBIM MFD"),
