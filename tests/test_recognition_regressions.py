@@ -160,3 +160,45 @@ def test_collector_signer_names_roundtrip_into_grouped_splits():
     assert provenance[2:] == ("self_recorded", signer, "s01")
     with pytest.raises(ValueError):
         _validate_token("signer", "S_1")
+
+
+def test_anatomical_disambiguation_separates_apa_from_mohon_and_chin_signs_from_belajar():
+    from src.utils.model_adapter import _refine_anatomical_probabilities
+
+    id_to_idx = {"apa": 0, "mohon": 1, "mohon_2": 2, "baca": 3, "terima_kasih": 4, "belajar": 5}
+    seq = np.zeros((30, 1662), dtype=np.float32)
+    pose = seq[:, :132].reshape(30, 33, 4)
+    face = seq[:, 132:1536].reshape(30, 468, 3)
+    lh = seq[:, 1536:1599].reshape(30, 21, 3)
+    rh = seq[:, 1599:1662].reshape(30, 21, 3)
+
+    # Valid shoulders and face
+    pose[:, 11] = [0.65, 0.55, 0.0, 0.95]
+    pose[:, 12] = [0.35, 0.55, 0.0, 0.95]
+    face[:, 10] = [0.50, 0.18, 0.0]   # forehead
+    face[:, 1] = [0.50, 0.28, 0.0]    # nose
+    face[:, 13] = [0.50, 0.34, 0.0]   # lips
+    face[:, 152] = [0.50, 0.38, 0.0]  # chin
+
+    # 1. Two-handed 'apa' with right 1-finger index point (joint 8 extended, 12/16/20 curled)
+    lh[:, 0] = [0.60, 0.72, 0.0]
+    lh[:, 9] = [0.60, 0.64, 0.0]
+    rh[:, 0] = [0.40, 0.70, 0.0]
+    rh[:, 9] = [0.45, 0.65, 0.0]      # palm length ~0.071
+    rh[:, 8] = [0.55, 0.65, 0.0]      # index extended ~0.15 (>2.0x palm)
+    rh[:, 12] = [0.44, 0.67, 0.0]     # middle curled
+    rh[:, 16] = [0.43, 0.68, 0.0]     # ring curled
+    rh[:, 20] = [0.42, 0.69, 0.0]     # pinky curled
+
+    probs_mohon_top = np.array([0.12, 0.48, 0.15, 0.15, 0.05, 0.05], dtype=np.float32)
+    refined = _refine_anatomical_probabilities(seq, probs_mohon_top, id_to_idx)
+    assert int(np.argmax(refined)) == id_to_idx["apa"]
+
+    # 2. One-handed chin/lips sign ('terima_kasih') should suppress 2-handed forehead 'belajar'
+    lh[:] = 0.0
+    rh[:, 0] = [0.48, 0.44, 0.0]
+    rh[:, 4] = [0.50, 0.36, 0.0]
+    rh[:, 8] = [0.50, 0.35, 0.0]
+    probs_belajar_top = np.array([0.02, 0.02, 0.02, 0.02, 0.32, 0.60], dtype=np.float32)
+    refined2 = _refine_anatomical_probabilities(seq, probs_belajar_top, id_to_idx)
+    assert int(np.argmax(refined2)) == id_to_idx["terima_kasih"]

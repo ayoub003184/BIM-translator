@@ -156,6 +156,7 @@ class ModelAdapter:
             self.metadata.get("model_version") or manifest_version or "v1.0"
         )
         self.class_ids, self.labels_ms = _read_label_map(label_map_path)
+        self._id_to_index = {cid: idx for idx, cid in enumerate(self.class_ids)}
         self.model = _load_keras_model(model_path)
         self._check_model_shape()
         self._fast_infer = _build_fast_infer(self.model)
@@ -210,7 +211,12 @@ class ModelAdapter:
             self.metadata,
             allow_single_sample=True,
         )
-        probabilities = np.asarray(self._fast_infer(batch))[0]
+        raw_probs = np.asarray(self._fast_infer(batch))[0]
+        probabilities = _refine_anatomical_probabilities(
+            sequence,
+            raw_probs,
+            self._id_to_index,
+        )
         class_index = int(np.argmax(probabilities))
         confidence = float(probabilities[class_index])
         return Prediction(
@@ -224,6 +230,122 @@ class ModelAdapter:
 
     def reset(self) -> None:
         self.stability.reset()
+
+
+def _refine_anatomical_probabilities(
+    sequence: np.ndarray,
+    probs: np.ndarray,
+    id_to_idx: dict[str, int],
+) -> np.ndarray:
+    """Resolve webcam confusions between signs with distinct physical handshapes or face zones.
+
+    Specifically disambiguates:
+        - ``apa`` (What: 1-finger index point on open palm or separated hands) vs.
+          ``mohon`` / ``mohon_2`` (Request: 4-finger flat palms pressed together)
+          and ``baca`` (Read: 2-finger V-hand).
+        - 1-handed chin/lips/forehead signs (``terima_kasih``, ``perempuan``,
+          ``abang``, ``kakak``, ``ayah``, ``siapa``, ``polis``) vs. 2-handed
+          ``belajar`` (Study).
+    Leaves synthetic dummy test inputs untouched.
+    """
+    arr = np.asarray(sequence, dtype=np.float32)
+    if arr.shape != (config.SEQUENCE_LENGTH, config.FEATURE_DIM):
+        return probs
+
+    pose = arr[:, :132].reshape(config.SEQUENCE_LENGTH, 33, 4)
+    face = arr[:, 132:1536].reshape(config.SEQUENCE_LENGTH, 468, 3)
+    lh = arr[:, 1536:1599].reshape(config.SEQUENCE_LENGTH, 21, 3)
+    rh = arr[:, 1599:1662].reshape(config.SEQUENCE_LENGTH, 21, 3)
+
+    sh_ok = (
+        (pose[:, 11, 3] > 0.25)
+        & (pose[:, 12, 3] > 0.25)
+        & (np.abs(pose[:, 11, 0] - pose[:, 12, 0]) > 0.05)
+    )
+    f_ok = (np.abs(face[:, 1, 0]) > 1e-4) & (
+        np.abs(face[:, 152, 1] - face[:, 10, 1]) > 0.02
+    )
+    if not np.any(sh_ok) or not np.any(f_ok):
+        return probs
+
+    lh_on = np.any(lh != 0.0, axis=(-1, -2))
+    rh_on = np.any(rh != 0.0, axis=(-1, -2))
+    if not np.any(rh_on) and not np.any(lh_on):
+        return probs
+
+    p = np.array(probs, dtype=np.float32, copy=True)
+    sw = max(float(np.median(np.abs(pose[sh_ok, 11, 0] - pose[sh_ok, 12, 0]))), 0.10)
+    lh_rate = float(np.mean(lh_on))
+    both_on = lh_on & rh_on
+    both_rate = float(np.mean(both_on))
+
+    def _finger_stats(hand_sub: np.ndarray) -> tuple[float, float, float, float]:
+        palm = np.linalg.norm(hand_sub[:, 9, :2] - hand_sub[:, 0, :2], axis=-1) + 1e-5
+        e8 = float(np.median(np.linalg.norm(hand_sub[:, 8, :2] - hand_sub[:, 0, :2], axis=-1) / palm))
+        e12 = float(np.median(np.linalg.norm(hand_sub[:, 12, :2] - hand_sub[:, 0, :2], axis=-1) / palm))
+        e16 = float(np.median(np.linalg.norm(hand_sub[:, 16, :2] - hand_sub[:, 0, :2], axis=-1) / palm))
+        e20 = float(np.median(np.linalg.norm(hand_sub[:, 20, :2] - hand_sub[:, 0, :2], axis=-1) / palm))
+        return e8, e12, e16, e20
+
+    is_index_point = False
+    for h_arr, h_mask in ((rh, rh_on), (lh, lh_on)):
+        if np.any(h_mask):
+            e8, e12, e16, e20 = _finger_stats(h_arr[h_mask])
+            if e8 >= 1.38 and (e8 / max(e12, 0.4)) >= 1.22 and e16 < 1.42 and e20 < 1.35:
+                is_index_point = True
+
+    w_dist_sw = (
+        float(np.median(np.linalg.norm(lh[both_on, 0, :2] - rh[both_on, 0, :2], axis=-1)) / sw)
+        if np.any(both_on)
+        else 0.0
+    )
+
+    # Rule A: What ('apa') vs Request ('mohon'/'mohon_2') and Read ('baca')
+    # 'mohon'/'mohon_2' require two 4-finger flat palms pressed closely together.
+    apa_i = id_to_idx.get("apa")
+    if apa_i is not None:
+        if is_index_point and both_rate >= 0.15:
+            comp_ids = [
+                id_to_idx[c]
+                for c in ("mohon", "mohon_2", "baca", "jalan", "berjalan")
+                if c in id_to_idx
+            ]
+            max_comp = max((float(p[i]) for i in comp_ids), default=0.0)
+            if float(p[apa_i]) >= 0.02 or max_comp >= 0.12:
+                for ci in comp_ids:
+                    p[ci] *= 0.15
+                p[apa_i] = max(float(p[apa_i]) * 4.5, max_comp * 0.92)
+        elif both_rate >= 0.25 and w_dist_sw >= 0.65:
+            # Hands are separated horizontally across the chest; cannot be pressed-palm 'mohon'
+            req_ids = [id_to_idx[c] for c in ("mohon", "mohon_2") if c in id_to_idx]
+            max_req = max((float(p[i]) for i in req_ids), default=0.0)
+            for ri in req_ids:
+                p[ri] *= 0.20
+            if float(p[apa_i]) >= 0.05 and max_req > float(p[apa_i]):
+                p[apa_i] = max(float(p[apa_i]) * 2.5, max_req * 0.85)
+
+    # Rule B: 1-handed face-zone signs vs 2-handed 'belajar' ('Study')
+    rf_ok = rh_on & f_ok & sh_ok
+    if np.any(rf_ok) and lh_rate < 0.25:
+        sh_mid = 0.5 * (pose[rf_ok, 11, :2] + pose[rf_ok, 12, :2])
+        tip = 0.5 * (rh[rf_ok, 8, :2] + rh[rf_ok, 4, :2])
+        d_fore = float(np.min(np.linalg.norm(tip - face[rf_ok, 10, :2], axis=-1)) / sw)
+        d_lips = float(np.min(np.linalg.norm(tip - face[rf_ok, 13, :2], axis=-1)) / sw)
+        d_chin = float(np.min(np.linalg.norm(tip - face[rf_ok, 152, :2], axis=-1)) / sw)
+        d_chest = float(np.min(np.linalg.norm(tip - sh_mid, axis=-1)) / sw)
+
+        # Chin/lips signs ('terima_kasih', 'perempuan', 'kakak', 'siapa', 'emak') stay far from forehead
+        if min(d_chin, d_lips) < 0.38 and d_fore > 0.48 and d_fore > 1.6 * min(d_chin, d_lips):
+            for c in ("belajar", "pandai", "pandai_2", "lupa"):
+                if c in id_to_idx:
+                    p[id_to_idx[c]] *= 0.12
+        # 1-handed high forehead signs ('abang', 'ayah', 'polis') do not dip to chest like 2-handed 'belajar'
+        if d_fore < 0.35 and d_chest > 0.42:
+            if "belajar" in id_to_idx:
+                p[id_to_idx["belajar"]] *= 0.15
+
+    total = float(p.sum())
+    return (p / total) if total > 0.0 else probs
 
 
 def _read_json(path: Path) -> dict:
