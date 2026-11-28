@@ -14,7 +14,6 @@ from PyQt6.QtWidgets import (
 )
 
 from src.ui.theme import BLUE_PRIMARY, ERROR_RED, FONT_FAMILY, TEXT_MUTED, TEXT_PRIMARY
-from src.utils.sentence_builder import SentenceBuilder
 from src.utils.translations import format_bilingual, get_english_speech
 from src.vision.camera_worker import CameraWorker
 from src.vision.mediapipe_extractor import draw_landmarks_on_frame
@@ -28,18 +27,17 @@ class TranslationView(QWidget):
         self.tts = tts
         self.worker: CameraWorker | None = None
         self.prediction_worker: PredictionWorker | None = None
-        self.sentence_builder = SentenceBuilder()
         self.hands_present = False
         self._latest_results = None
 
         # --- Page Header (clean KlinikAku style) ---
         header_box = QVBoxLayout()
         header_box.setSpacing(2)
-        title_label = QLabel("Translation")
+        title_label = QLabel("Individual signs")
         title_label.setObjectName("PageTitle")
         self.model_status_label = QLabel(model_status)
         self.model_status_label.setObjectName("AccentStatus")
-        if "Placeholder" in model_status:
+        if "unavailable" in model_status.lower():
             self.model_status_label.setStyleSheet(f"color: {ERROR_RED}; font-weight: 600;")
         header_box.addWidget(title_label)
         header_box.addWidget(self.model_status_label)
@@ -63,6 +61,7 @@ class TranslationView(QWidget):
         self.start_button.setObjectName("PrimaryButton")
         self.start_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.start_button.clicked.connect(self.toggle_camera)
+        self.start_button.setEnabled(getattr(adapter, "model_version", "") != "Unavailable")
 
         cam_head.addWidget(cam_title)
         cam_head.addStretch(1)
@@ -118,52 +117,11 @@ class TranslationView(QWidget):
 
         self.extraction_fps = 0.0
 
-        # --- Card 2: Sentence Builder ---
-        sentence_card = QFrame()
-        sentence_card.setObjectName("SectionCard")
-        sentence_card_layout = QVBoxLayout(sentence_card)
-        sentence_card_layout.setContentsMargins(18, 12, 18, 12)
-        sentence_card_layout.setSpacing(8)
-
-        sentence_inner = QFrame()
-        sentence_inner.setObjectName("InnerWhiteCard")
-        sentence_inner_layout = QHBoxLayout(sentence_inner)
-        sentence_inner_layout.setContentsMargins(16, 10, 12, 10)
-        sentence_inner_layout.setSpacing(10)
-
-        self.sentence_label = QLabel("—")
-        self.sentence_label.setWordWrap(True)
-        self.sentence_label.setStyleSheet(
-            f"color: {TEXT_PRIMARY}; font-size: 17px; font-weight: 600;"
-        )
-
-        self.undo_sentence_button = QPushButton("Undo")
-        self.undo_sentence_button.setObjectName("SecondaryPill")
-        self.undo_sentence_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.undo_sentence_button.clicked.connect(self.undo_sentence)
-
-        self.clear_sentence_button = QPushButton("Clear")
-        self.clear_sentence_button.setObjectName("SecondaryPill")
-        self.clear_sentence_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.clear_sentence_button.clicked.connect(self.clear_sentence)
-
-        self.speak_sentence_button = QPushButton("Speak")
-        self.speak_sentence_button.setObjectName("PrimaryPill")
-        self.speak_sentence_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.speak_sentence_button.clicked.connect(self.speak_sentence)
-
-        sentence_inner_layout.addWidget(self.sentence_label, stretch=1)
-        sentence_inner_layout.addWidget(self.undo_sentence_button)
-        sentence_inner_layout.addWidget(self.clear_sentence_button)
-        sentence_inner_layout.addWidget(self.speak_sentence_button)
-        sentence_card_layout.addWidget(sentence_inner)
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
         layout.addLayout(header_box)
         layout.addWidget(camera_card, stretch=1)
-        layout.addWidget(sentence_card)
 
     def toggle_camera(self) -> None:
         if self.worker is None:
@@ -176,11 +134,13 @@ class TranslationView(QWidget):
         self.adapter.reset()
         self.hands_present = False
         self._latest_results = None
-        self.clear_sentence()
+        self.subtitle_label.setText("—")
+        self.detail_label.setText("Perform one sign, then lower both hands out of view.")
 
         self.prediction_worker = PredictionWorker(self.adapter)
         self.prediction_worker.prediction_ready.connect(self.show_prediction)
         self.prediction_worker.error.connect(self.show_error)
+        self.prediction_worker.capture_status.connect(self.detail_label.setText)
         self.prediction_worker.landmarks_ready.connect(self.show_landmarks)
         self.prediction_worker.overlay_ready.connect(self._on_overlay_ready)
         self.prediction_worker.extraction_fps.connect(self._on_extraction_fps)
@@ -232,13 +192,13 @@ class TranslationView(QWidget):
     def show_prediction(self, prediction) -> None:
         bilingual = format_bilingual(prediction.class_id, prediction.label_ms)
         self.detail_label.setText(f"{bilingual} · {prediction.confidence:.0%}")
-        if prediction.is_stable and self.hands_present:
+        if prediction.is_stable:
             self.subtitle_label.setText(bilingual)
-            accepted = self.sentence_builder.add_prediction(prediction)
-            if accepted:
-                self._update_sentence_text()
-            if accepted and self.speech_checkbox.isChecked():
+            if self.speech_checkbox.isChecked():
                 self.tts.speak(get_english_speech(prediction.class_id, prediction.label_ms))
+        else:
+            self.subtitle_label.setText("Please try again")
+            self.detail_label.setText(f"Uncertain result ({prediction.confidence:.0%}). Repeat the complete sign.")
 
     def show_landmarks(self, groups: dict) -> None:
         names = (
@@ -254,38 +214,6 @@ class TranslationView(QWidget):
         if active is None:
             active = bool(groups.get("left_hand") or groups.get("right_hand"))
         self.hands_present = bool(active)
-        if not self.hands_present:
-            self.detail_label.setText("")
-            self.sentence_builder.mark_gap()
-
-    def _update_sentence_text(self) -> None:
-        if not self.sentence_builder.tokens:
-            self.sentence_label.setText("—")
-            return
-        bilingual_tokens = [
-            format_bilingual(tok.class_id, tok.label_ms)
-            for tok in self.sentence_builder.tokens
-        ]
-        self.sentence_label.setText("  ·  ".join(bilingual_tokens))
-
-    def undo_sentence(self) -> None:
-        self.sentence_builder.undo()
-        self._update_sentence_text()
-
-    def clear_sentence(self) -> None:
-        self.sentence_builder.clear()
-        self._update_sentence_text()
-
-    def speak_sentence(self) -> None:
-        if not self.sentence_builder.tokens:
-            self.status_label.setText("No words to speak.")
-            return
-        spoken = " ".join(
-            get_english_speech(tok.class_id, tok.label_ms)
-            for tok in self.sentence_builder.tokens
-        )
-        if not self.tts.speak(spoken):
-            self.status_label.setText("Speech cooling down or unavailable.")
 
     def _on_extraction_fps(self, fps: float) -> None:
         self.extraction_fps = fps

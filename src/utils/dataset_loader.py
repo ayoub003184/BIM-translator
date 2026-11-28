@@ -33,6 +33,7 @@ from models.export_package import (
     apply_preprocessing,
     build_preprocessing_payload,
     normalize_signer_centered,
+    normalize_signer_interactions,
 )
 from models.loss_and_gradients import compute_balanced_class_weights
 from src.utils import config
@@ -383,9 +384,20 @@ def _fit_train_zscore_params(X_train: np.ndarray, eps: float = 1e-6) -> dict[str
     """Compute per-feature mean and std strictly from training sequences."""
     if X_train.shape[0] == 0:
         raise ValueError("Cannot fit zscore statistics on an empty training set.")
-    flat = X_train.reshape(-1, X_train.shape[-1]).astype(np.float64)
-    mean = np.mean(flat, axis=0).astype(np.float32)
-    std = np.std(flat, axis=0).astype(np.float32)
+    # Float64 accumulated moments without a multi-gigabyte float64 data copy.
+    count = 0
+    mean = np.zeros(X_train.shape[-1], dtype=np.float64)
+    m2 = np.zeros_like(mean)
+    for start in range(0, len(X_train), 64):
+        chunk = X_train[start:start + 64].reshape(-1, X_train.shape[-1]).astype(np.float64)
+        n = len(chunk)
+        cm = chunk.mean(axis=0)
+        delta = cm - mean
+        m2 += ((chunk - cm) ** 2).sum(axis=0) + delta ** 2 * count * n / (count + n)
+        mean += delta * n / (count + n)
+        count += n
+    std = np.sqrt(m2 / count).astype(np.float32)
+    mean = mean.astype(np.float32)
     return {
         "mean": mean.tolist(),
         "std": std.tolist(),
@@ -569,8 +581,11 @@ def load_dataset_splits(
     )
 
     norm_key = normalization.strip().lower()
-    if norm_key == "signer_zscore":
-        centered_train = normalize_signer_centered(train_split.X)
+    if norm_key in ("signer_zscore", "interaction_zscore"):
+        transform = normalize_signer_interactions if norm_key == "interaction_zscore" else normalize_signer_centered
+        centered_train = np.empty_like(train_split.X)
+        for start in range(0, len(train_split), 64):
+            centered_train[start:start + 64] = transform(train_split.X[start:start + 64])
         norm_params = _fit_train_zscore_params(centered_train)
     elif norm_key == "zscore":
         centered_train = None
@@ -591,7 +606,7 @@ def load_dataset_splits(
         },
     )
 
-    if norm_key == "signer_zscore" and centered_train is not None and len(train_split) > 0:
+    if norm_key in ("signer_zscore", "interaction_zscore") and centered_train is not None and len(train_split) > 0:
         mean = np.asarray(norm_params["mean"], dtype=np.float32)
         std = np.asarray(norm_params["std"], dtype=np.float32)
         eps = np.float32(norm_params.get("eps", 1e-6))

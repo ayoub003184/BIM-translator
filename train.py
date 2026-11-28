@@ -94,24 +94,46 @@ def _parse_int_tuple(raw: str) -> tuple[int, ...]:
     return tuple(int(part.strip()) for part in cleaned.split(",") if part.strip())
 
 
-def _augment_minibatch(x_batch: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Apply lightweight scale, jitter, and temporal-warp augmentation for live robustness."""
+def _augment_minibatch(x_batch: np.ndarray, rng: np.random.Generator,
+                       preprocessing_config: dict | None = None) -> np.ndarray:
+    """Apply scale, noise, transient dropout, and temporal-hold augmentation for live webcam parity."""
     bsz, seq_len, _ = x_batch.shape
     aug = x_batch.copy()
+    # Missing hands are raw zeros BEFORE standardization, not standardized zeros.
+    missing_hand = np.zeros(max(0, x_batch.shape[-1] - 1536), dtype=np.float32)
+    metadata = preprocessing_config or {}
+    if metadata.get("normalization") in ("zscore", "signer_zscore"):
+        params = metadata["normalization_params"]
+        mean = np.asarray(params["mean"], dtype=np.float32)
+        std = np.asarray(params["std"], dtype=np.float32)
+        safe_std = np.where(std < params.get("eps", 1e-6), 1.0, std)
+        missing_hand = (-mean / safe_std)[1536:]
     nonzero_mask = (np.abs(aug) > 1e-6).astype(np.float32)
 
-    # Random feature-amplitude scaling (simulates mild body-proportion variation)
+    # Random feature-amplitude scaling + sensor jitter
     scales = rng.uniform(0.92, 1.08, size=(bsz, 1, 1)).astype(np.float32)
     noise = rng.normal(0.0, 0.025, size=aug.shape).astype(np.float32) * nonzero_mask
     aug = aug * scales + noise
 
-    # Temporal speed/phase warp on 50% of samples (simulates faster/slower live signing)
     for i in range(bsz):
-        if rng.random() < 0.5 and seq_len >= 8:
+        r = rng.random()
+        if r < 0.35 and seq_len >= 8:
+            # Speed/sub-window warp
             crop_len = int(rng.integers(max(6, int(seq_len * 0.78)), seq_len + 1))
             start = int(rng.integers(0, seq_len - crop_len + 1))
             idx = np.rint(np.linspace(start, start + crop_len - 1, seq_len)).astype(np.int64)
             aug[i] = aug[i, idx]
+        elif r < 0.60 and seq_len >= 12:
+            # Simulate live user holding the final pose for 4-8 extra frames at the end
+            hold = int(rng.integers(4, 9))
+            active_idx = np.rint(np.linspace(0, seq_len - 1, seq_len - hold)).astype(np.int64)
+            tail_idx = np.full((hold,), seq_len - 1, dtype=np.int64)
+            aug[i] = aug[i, np.concatenate([active_idx, tail_idx])]
+
+        # Simulate 1-2 frame motion-blur hand dropout on 15% of sequences
+        if rng.random() < 0.15 and seq_len >= 10:
+            drop_t = int(rng.integers(2, seq_len - 2))
+            aug[i, drop_t : drop_t + 2, 1536:] = missing_hand
     return aug.astype(np.float32, copy=False)
 
 
@@ -180,7 +202,7 @@ def run_single_experiment(
             balanced_sampling=balanced_sampling,
         ):
             if augment:
-                x_batch = _augment_minibatch(x_batch, aug_rng)
+                x_batch = _augment_minibatch(x_batch, aug_rng, dataset_metadata["preprocessing_config"])
             step_metrics = train_step(
                 model,
                 optimizer,
@@ -367,6 +389,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--window-stride", type=int, default=15)
     parser.add_argument("--max-windows-per-clip", type=int, default=None)
     parser.add_argument("--max-samples-per-class", type=int, default=None)
+    parser.add_argument("--holdout-self-signers", nargs="*", default=[],
+                        help="Anonymous self-recorded signer IDs reserved entirely for test.")
     parser.add_argument(
         "--normalization",
         choices=("none", "zscore", "signer_zscore"),
@@ -430,6 +454,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             window_stride=args.window_stride,
             max_windows_per_clip=args.max_windows_per_clip,
             max_samples_per_class=args.max_samples_per_class,
+            holdout_self_signers=set(args.holdout_self_signers),
             normalization=args.normalization,
             use_presplit_dirs=args.use_presplit_dirs,
         )
@@ -549,6 +574,9 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
                 "model_config": best_result["model_config"].to_dict(),
                 "training_config": best_result["training_config"].to_dict(),
                 "seed": args.seed,
+                "max_samples_per_class": args.max_samples_per_class,
+                "holdout_self_signers": args.holdout_self_signers,
+                "augment": args.augment,
             },
             code_revision=get_git_revision(),
         )

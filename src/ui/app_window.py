@@ -34,7 +34,7 @@ from src.ui.theme import (
     ensure_fonts_loaded,
 )
 from src.ui.translation_view import TranslationView
-from src.utils.model_adapter import DummyModelAdapter, ModelAdapter, ModelLoadError
+from src.utils.model_adapter import UnavailableModelAdapter, ModelAdapter, ModelLoadError
 
 # Used only if A's load_vocabulary() is not available yet.
 PLACEHOLDER_VOCABULARY = [
@@ -54,16 +54,12 @@ def load_vocabulary_or_placeholder() -> tuple[list[dict], str]:
 
 
 def create_model_adapter():
-    """Returns (adapter, status text). Falls back to the dummy model with a visible warning."""
+    """Returns the verified model or disables recognition with a visible error."""
     try:
         adapter = ModelAdapter()
         return adapter, f"Model {adapter.model_version} loaded"
     except ModelLoadError as exc:
-        vocabulary, note = load_vocabulary_or_placeholder()
-        status = f"⚠ Placeholder model, predictions are NOT real ({exc})"
-        if note:
-            status += f"; {note}"
-        return DummyModelAdapter(vocabulary), status
+        return UnavailableModelAdapter(str(exc)), f"Recognition unavailable: {exc}"
 
 
 class AppWindow(QMainWindow):
@@ -140,12 +136,12 @@ class AppWindow(QMainWindow):
         badge.setObjectName("StatusBadgeIcon")
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         badge.setFixedSize(34, 34)
-        is_placeholder = "Placeholder" in model_status
+        is_placeholder = isinstance(self.adapter, UnavailableModelAdapter)
         version_text = getattr(self.adapter, "model_version", "Demo")
         meta_label = QLabel(
             f'<span style="color:{TEXT_MUTED}; font-size:11px;">BIM Signs ({len(vocabulary)})</span><br>'
             f'<span style="color:{TEXT_PRIMARY}; font-weight:700; font-size:12px;">'
-            f'{"Demo Mode" if is_placeholder else f"BIMT {version_text}"}</span>'
+            f'{"Model unavailable" if is_placeholder else f"BIMT {version_text}"}</span>'
         )
         right_cluster.addWidget(badge)
         right_cluster.addWidget(meta_label)

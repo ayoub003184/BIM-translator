@@ -43,8 +43,9 @@ import numpy as np
 from src.utils import config
 from src.utils.vocabulary import get_class_ids, load_vocabulary
 from src.vision.mediapipe_extractor import LandmarkExtractor
+from src.vision.sign_capture import SignCapture, resample_complete_sign
 
-SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
+SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9-]{1,16}$")
 
 CONSENT_NOTICE = """
 ====================================================================
@@ -103,7 +104,7 @@ def _validate_token(name: str, value: str) -> str:
     if not SAFE_TOKEN_RE.match(cleaned):
         raise ValueError(
             f"Invalid {name} '{value}'. Use a short anonymous code "
-            "(1-16 chars: letters, digits, '_' or '-', e.g., 'S1' or 's01')."
+            "(1-16 chars: letters, digits or '-', e.g., 'S1' or 's01')."
         )
     return cleaned
 
@@ -242,7 +243,7 @@ def _record_single_clip(
     feature_dim: int,
     window_name: str,
 ) -> tuple[np.ndarray | None, float, bool]:
-    """Run countdown and capture ``sequence_length`` frames.
+    """Capture one complete sign, then uniformly resample to ``sequence_length``.
 
     Returns ``(sequence_or_none, hand_visible_ratio, aborted)``.
     """
@@ -269,9 +270,9 @@ def _record_single_clip(
             return None, 0.0, True
 
     # Capture phase
-    frames_vectors: list[np.ndarray] = []
-    hand_visible_frames = 0
-    for idx in range(1, sequence_length + 1):
+    capture = SignCapture()
+    deadline = time.monotonic() + 20.0
+    while time.monotonic() < deadline:
         ok, frame = cap.read()
         if not ok:
             return None, 0.0, True
@@ -280,13 +281,11 @@ def _record_single_clip(
             raise RuntimeError(
                 f"Unexpected extractor output: shape={vector.shape}, dtype={vector.dtype}"
             )
-        if results is not None and (
+        has_hand = results is not None and (
             results.left_hand_landmarks is not None
             or results.right_hand_landmarks is not None
-        ):
-            hand_visible_frames += 1
-
-        frames_vectors.append(vector)
+        )
+        complete = capture.push(vector, has_hand, time.monotonic())
         overlay = _draw_overlay(
             frame,
             results,
@@ -294,18 +293,16 @@ def _record_single_clip(
             label_ms=label_ms,
             saved_count=saved_count,
             target_clips=target_clips,
-            status_text=f"RECORDING... Frame {idx}/{sequence_length}",
+            status_text=capture.status,
             status_color=(0, 60, 255),
         )
         cv2.imshow(window_name, overlay)
         if (cv2.waitKey(1) & 0xFF) in (ord("q"), ord("Q")):
             return None, 0.0, True
-
-    sequence = np.stack(frames_vectors, axis=0).astype(np.float32, copy=False)
-    if np.isnan(sequence).any():
-        raise RuntimeError("NaN detected in captured keypoint sequence.")
-    hand_ratio = hand_visible_frames / float(sequence_length)
-    return sequence, hand_ratio, False
+        if complete is not None:
+            hand_ratio = float(np.mean(np.any(complete[:, 1536:] != 0, axis=1)))
+            return resample_complete_sign(complete, sequence_length), hand_ratio, False
+    return None, 0.0, False
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -481,8 +478,12 @@ def main(argv: list[str] | None = None) -> int:
                         feature_dim=feature_dim,
                         window_name=window_name,
                     )
-                    if aborted or sequence is None:
+                    if aborted:
                         break
+                    if sequence is None:
+                        status_text = "No complete sign captured. Press SPACE to retry, then lower both hands to finish."
+                        status_color = (0, 100, 255)
+                        continue
 
                     if hand_ratio < args.min_hand_ratio:
                         status_text = (

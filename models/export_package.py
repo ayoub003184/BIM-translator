@@ -37,8 +37,212 @@ from src.utils import config
 from src.utils.vocabulary import load_vocabulary
 
 PACKAGE_MANIFEST_FILENAME = "package_manifest.json"
-SUPPORTED_NORMALIZATIONS: tuple[str, ...] = ("none", "zscore", "signer_zscore")
+SUPPORTED_NORMALIZATIONS: tuple[str, ...] = ("none", "zscore", "signer_zscore", "interaction_zscore")
 DEFAULT_MAX_PACKAGE_MB = 20.0
+SIGNER_PREPROCESSING_VERSION = "shoulder-centered-v1"
+
+
+_FACE_BIM_ANCHORS: tuple[int, ...] = (
+    10,   # forehead top
+    70,   # left eyebrow
+    300,  # right eyebrow
+    1,    # nose tip
+    13,   # lips center
+    152,  # chin tip
+    234,  # left cheek / ear zone
+    454,  # right cheek / ear zone
+)
+_HAND_KEY_JOINTS: tuple[int, ...] = (0, 4, 8, 12, 20)  # wrist, thumb, index, middle, pinky
+_HAND_PAIR_JOINTS: tuple[int, ...] = (0, 4, 5, 8, 9, 12, 16, 20)
+
+
+def normalize_signer_face_aware_experimental(sequence_batch: np.ndarray) -> np.ndarray:
+    """Convert raw MediaPipe (B, T, 1662) landmarks to face-aware, aspect-invariant features.
+
+    Solves cross-camera and laptop-webcam domain shift via:
+        1. Separate horizontal (``scale_x``) and vertical (``scale_y``) anatomical
+           scales so 16:9 studio data, 4:3 webcams, and 1:1 square crops produce
+           identical normalized (X, Y) coordinates.
+        2. Face-anchored vertical reference (nose at Y=-1, shoulders at Y=0) so
+           tilted laptop webcams or off-screen desk-cropped shoulders never shift
+           chin/mouth/forehead signs onto the chest.
+        3. Explicit Hand-to-Face 3D offset & Gaussian contact proximity features
+           across 8 canonical BIM facial zones (forehead, brows, nose, lips, chin,
+           left/right cheeks) plus 8 Hand-to-Hand interaction features packed into
+           redundant upper-index face mesh slots (380..467).
+        4. Isotropic palm-normalized 3D finger geometry for rotation-invariant
+           handshapes.
+    """
+    arr = np.asarray(sequence_batch, dtype=np.float32)
+    if arr.ndim != 3 or arr.shape[-1] != 1662:
+        return arr.astype(np.float32, copy=True)
+
+    bsz, seq_len, _ = arr.shape
+    out = np.zeros_like(arr, dtype=np.float32)
+
+    pose = arr[:, :, :132].reshape(bsz, seq_len, 33, 4)
+    face = arr[:, :, 132:1536].reshape(bsz, seq_len, 468, 3)
+    lh = arr[:, :, 1536:1599].reshape(bsz, seq_len, 21, 3)
+    rh = arr[:, :, 1599:1662].reshape(bsz, seq_len, 21, 3)
+
+    ls = pose[:, :, 11, :2]
+    rs = pose[:, :, 12, :2]
+    # Reject off-screen hallucinated shoulders (y > 1.05) common on close laptop webcams
+    ls_ok = (np.abs(ls).sum(axis=-1) > 1e-4) & (pose[:, :, 11, 3] > 0.25) & (ls[:, :, 1] < 1.05)
+    rs_ok = (np.abs(rs).sum(axis=-1) > 1e-4) & (pose[:, :, 12, 3] > 0.25) & (rs[:, :, 1] < 1.05)
+    sh_ok = ls_ok & rs_ok
+
+    f_ok = (
+        (np.abs(face[:, :, 1, :2]).sum(axis=-1) > 1e-4)
+        & (np.abs(face[:, :, 152, :2]).sum(axis=-1) > 1e-4)
+        & (np.abs(face[:, :, 10, :2]).sum(axis=-1) > 1e-4)
+    )
+
+    frame_sh_mid = 0.5 * (ls + rs)
+    frame_sw_x = np.abs(ls[:, :, 0] - rs[:, :, 0])
+    frame_cheek_w = np.abs(face[:, :, 234, 0] - face[:, :, 454, 0])
+    frame_face_h = np.abs(face[:, :, 152, 1] - face[:, :, 10, 1])
+
+    anchor_x = np.full((bsz, 1), 0.5, dtype=np.float32)
+    anchor_y = np.full((bsz, 1), 0.6, dtype=np.float32)
+    scale_x = np.full((bsz, 1), 0.24, dtype=np.float32)
+    scale_y = np.full((bsz, 1), 0.23, dtype=np.float32)
+
+    for b in range(bsz):
+        has_sh = bool(np.any(sh_ok[b]))
+        has_f = bool(np.any(f_ok[b]))
+
+        cw_med = float(np.median(frame_cheek_w[b, f_ok[b]])) if has_f else 0.0
+        fh_med = float(np.median(frame_face_h[b, f_ok[b]])) if has_f else 0.0
+        sw_med = float(np.median(frame_sw_x[b, sh_ok[b]])) if has_sh else 0.0
+
+        # Horizontal anchor & scale_x
+        if has_sh and has_f and cw_med > 0.01 and sw_med > 0.02:
+            anchor_x[b, 0] = float(np.median(frame_sh_mid[b, sh_ok[b], 0]))
+            sx = 0.65 * sw_med + 0.35 * (2.10 * cw_med)
+            scale_x[b, 0] = float(np.clip(sx, 0.02, 2.50))
+        elif has_sh and sw_med > 0.02:
+            anchor_x[b, 0] = float(np.median(frame_sh_mid[b, sh_ok[b], 0]))
+            scale_x[b, 0] = float(np.clip(sw_med, 0.02, 2.50))
+        elif has_f and cw_med > 0.01:
+            anchor_x[b, 0] = float(np.median(face[b, f_ok[b], 1, 0]))
+            scale_x[b, 0] = float(np.clip(2.10 * cw_med, 0.02, 2.50))
+
+        # Vertical anchor & scale_y (places nose near Y=-1.0, shoulder midpoint near Y=0.0)
+        if has_f and fh_med > 0.01:
+            nose_y_med = float(np.median(face[b, f_ok[b], 1, 1]))
+            if has_sh:
+                sh_y_med = float(np.median(frame_sh_mid[b, sh_ok[b], 1]))
+                torso_dy = sh_y_med - nose_y_med
+                if torso_dy > 0.25 * fh_med:
+                    sy = 0.55 * torso_dy + 0.45 * (0.94 * fh_med)
+                else:
+                    sy = 0.94 * fh_med
+            else:
+                sy = 0.94 * fh_med
+            sy = float(np.clip(sy, 0.02, 2.50))
+            scale_y[b, 0] = sy
+            anchor_y[b, 0] = nose_y_med + sy
+        elif has_sh:
+            sh_y_med = float(np.median(frame_sh_mid[b, sh_ok[b], 1]))
+            anchor_y[b, 0] = sh_y_med
+            scale_y[b, 0] = float(np.clip(scale_x[b, 0] * 0.97, 0.02, 2.50))
+
+    sx_3d = scale_x[:, :, None]  # (B, 1, 1)
+    sy_3d = scale_y[:, :, None]  # (B, 1, 1)
+    ax_3d = anchor_x[:, :, None]
+    ay_3d = anchor_y[:, :, None]
+
+    # 1. Upper-body pose (0..22 only; lower-body 23..32 zeroed)
+    pose_out = np.zeros_like(pose)
+    p_up = pose[:, :, :23, :]
+    p_present = (np.abs(p_up[:, :, :, :2]).sum(axis=-1) > 1e-5).astype(np.float32)
+    pose_out[:, :, :23, 0] = ((p_up[:, :, :, 0] - ax_3d) / sx_3d) * p_present
+    pose_out[:, :, :23, 1] = ((p_up[:, :, :, 1] - ay_3d) / sy_3d) * p_present
+    pose_out[:, :, :23, 2] = (p_up[:, :, :, 2] / sx_3d) * p_present
+    pose_out[:, :, :23, 3] = np.clip(p_up[:, :, :, 3], 0.0, 1.0) * p_present
+    out[:, :, :132] = np.clip(pose_out.reshape(bsz, seq_len, 132), -10.0, 10.0)
+
+    # 2. Aspect-invariant local face expression (slots 0..379)
+    f_present = f_ok.astype(np.float32)
+    fw = np.clip(np.where(f_ok, frame_cheek_w, 0.11), 0.01, 1.80)[:, :, None]
+    fh = np.clip(np.where(f_ok, frame_face_h, 0.22), 0.01, 2.20)[:, :, None]
+
+    face_out = np.zeros_like(face)
+    sub_face = face[:, :, :380, :]
+    nose_ref = face[:, :, 1:2, :]
+    face_out[:, :, :380, 0] = ((sub_face[:, :, :, 0] - nose_ref[:, :, :, 0]) / fw) * 0.25
+    face_out[:, :, :380, 1] = ((sub_face[:, :, :, 1] - nose_ref[:, :, :, 1]) / fh) * 0.25
+    face_out[:, :, :380, 2] = ((sub_face[:, :, :, 2] - nose_ref[:, :, :, 2]) / fw) * 0.25
+    # Slot 0 encodes dynamic head position & head roll
+    eye_dx = (face[:, :, 263, 0] - face[:, :, 33, 0]) / np.maximum(fw[:, :, 0], 1e-4)
+    eye_dy = (face[:, :, 263, 1] - face[:, :, 33, 1]) / np.maximum(fh[:, :, 0], 1e-4)
+    face_out[:, :, 0, 0] = (face[:, :, 1, 0] - anchor_x) / scale_x
+    face_out[:, :, 0, 1] = (face[:, :, 1, 1] - anchor_y) / scale_y
+    face_out[:, :, 0, 2] = np.arctan2(eye_dy, np.maximum(np.abs(eye_dx), 1e-3))
+    face_out[:, :, :380, :] *= f_present[:, :, None, None]
+
+    # 3. Explicit Hand-to-Face BIM zone offsets & contact proximity (slots 380..459)
+    #    80 slots = 2 hands * 5 hand joints * 8 facial anchors: (dx, dy, exp(-1.5*dist))
+    lh_present = (np.abs(lh).sum(axis=(-2, -1)) > 1e-4).astype(np.float32)
+    rh_present = (np.abs(rh).sum(axis=(-2, -1)) > 1e-4).astype(np.float32)
+
+    f_anchors_x = (face[:, :, _FACE_BIM_ANCHORS, 0] - ax_3d) / sx_3d  # (B, T, 8)
+    f_anchors_y = (face[:, :, _FACE_BIM_ANCHORS, 1] - ay_3d) / sy_3d  # (B, T, 8)
+
+    for hand_arr, h_pres, base_slot in ((lh, lh_present, 380), (rh, rh_present, 420)):
+        hj_x = (hand_arr[:, :, _HAND_KEY_JOINTS, 0] - ax_3d) / sx_3d  # (B, T, 5)
+        hj_y = (hand_arr[:, :, _HAND_KEY_JOINTS, 1] - ay_3d) / sy_3d  # (B, T, 5)
+        # Broadcast (B, T, 5, 1) - (B, T, 1, 8) -> (B, T, 5, 8) -> reshape (B, T, 40)
+        dx_hf = (hj_x[:, :, :, None] - f_anchors_x[:, :, None, :]).reshape(bsz, seq_len, 40)
+        dy_hf = (hj_y[:, :, :, None] - f_anchors_y[:, :, None, :]).reshape(bsz, seq_len, 40)
+        dist_hf = np.sqrt(dx_hf * dx_hf + dy_hf * dy_hf + 1e-8)
+        prox_hf = np.exp(-1.5 * dist_hf) * 2.0  # strong [0..2] contact signal
+        valid_hf = (h_pres * f_present)[:, :, None]
+        face_out[:, :, base_slot : base_slot + 40, 0] = dx_hf * valid_hf
+        face_out[:, :, base_slot : base_slot + 40, 1] = dy_hf * valid_hf
+        face_out[:, :, base_slot : base_slot + 40, 2] = prox_hf * valid_hf
+
+    # 4. Explicit Hand-to-Hand interaction vectors & contact proximity (slots 460..467)
+    both_hands = (lh_present * rh_present)[:, :, None]
+    rh_pair_x = (rh[:, :, _HAND_PAIR_JOINTS, 0] - ax_3d) / sx_3d
+    rh_pair_y = (rh[:, :, _HAND_PAIR_JOINTS, 1] - ay_3d) / sy_3d
+    lh_pair_x = (lh[:, :, _HAND_PAIR_JOINTS, 0] - ax_3d) / sx_3d
+    lh_pair_y = (lh[:, :, _HAND_PAIR_JOINTS, 1] - ay_3d) / sy_3d
+    dx_hh = rh_pair_x - lh_pair_x
+    dy_hh = rh_pair_y - lh_pair_y
+    prox_hh = np.exp(-1.5 * np.sqrt(dx_hh * dx_hh + dy_hh * dy_hh + 1e-8)) * 2.0
+    face_out[:, :, 460:468, 0] = dx_hh * both_hands
+    face_out[:, :, 460:468, 1] = dy_hh * both_hands
+    face_out[:, :, 460:468, 2] = prox_hh * both_hands
+
+    out[:, :, 132:1536] = np.clip(face_out.reshape(bsz, seq_len, 1404), -10.0, 10.0)
+
+    # 5. Isotropic Hands: wrist in body-face frame + aspect-corrected local 3D fingers
+    for hand_arr, h_pres, start_col in ((lh, lh_present, 1536), (rh, rh_present, 1599)):
+        hand_out = np.zeros_like(hand_arr)
+        hx = (hand_arr[:, :, :, 0] - ax_3d) / sx_3d
+        hy = (hand_arr[:, :, :, 1] - ay_3d) / sy_3d
+        hz = hand_arr[:, :, :, 2] / sx_3d
+
+        hand_out[:, :, 0, 0] = hx[:, :, 0]
+        hand_out[:, :, 0, 1] = hy[:, :, 0]
+        hand_out[:, :, 0, 2] = hz[:, :, 0]
+
+        palm_dx = hx[:, :, 9] - hx[:, :, 0]
+        palm_dy = hy[:, :, 9] - hy[:, :, 0]
+        palm_len = np.sqrt(palm_dx * palm_dx + palm_dy * palm_dy + 1e-8)
+        p_scale = np.clip(np.where(h_pres > 0.5, palm_len, 0.32), 0.03, 2.50)[:, :, None]
+
+        hand_out[:, :, 1:, 0] = (hx[:, :, 1:] - hx[:, :, 0:1]) / p_scale
+        hand_out[:, :, 1:, 1] = (hy[:, :, 1:] - hy[:, :, 0:1]) / p_scale
+        hand_out[:, :, 1:, 2] = (hz[:, :, 1:] - hz[:, :, 0:1]) / p_scale
+        hand_out *= h_pres[:, :, None, None]
+        out[:, :, start_col : start_col + 63] = np.clip(
+            hand_out.reshape(bsz, seq_len, 63), -10.0, 10.0
+        )
+
+    return out
 
 
 def normalize_signer_centered(sequence_batch: np.ndarray) -> np.ndarray:
@@ -137,6 +341,67 @@ def normalize_signer_centered(sequence_batch: np.ndarray) -> np.ndarray:
     return out
 
 
+def normalize_signer_interactions(sequence_batch: np.ndarray) -> np.ndarray:
+    """Keep v1 body/hand features and encode explicit 2D contact relationships.
+
+    Face slots 380..459 store 2 hands x 5 joints x 8 face anchors as
+    (dx / face width, dy / face height, proximity). Slots 460..467 store
+    corresponding left/right hand joint offsets and proximity. This is 2D
+    proximity, not proof of physical contact or camera-invariant 3D geometry.
+    """
+    arr = np.asarray(sequence_batch, dtype=np.float32)
+    out = normalize_signer_centered(arr)
+    b, t, _ = arr.shape
+    face = arr[:, :, 132:1536].reshape(b, t, 468, 3)
+    hands = [arr[:, :, start:start + 63].reshape(b, t, 21, 3) for start in (1536, 1599)]
+    # Local constants are part of this function's pinned source contract.
+    anchors = (10, 70, 300, 1, 13, 152, 234, 454)
+    joints = (0, 4, 8, 12, 20)
+    pairs = (0, 4, 5, 8, 9, 12, 16, 20)
+    valid_face = np.any(face != 0, axis=(-1, -2))
+    present = [np.any(hand != 0, axis=(-1, -2)) for hand in hands]
+    width = np.clip(np.abs(face[:, :, 234, 0] - face[:, :, 454, 0]), .04, .60)
+    height = np.clip(np.abs(face[:, :, 152, 1] - face[:, :, 10, 1]), .08, .80)
+    scale = np.stack((width, height), axis=-1)
+    contact = np.zeros((b, t, 88, 3), dtype=np.float32)
+    for side, hand in enumerate(hands):
+        delta = (hand[:, :, joints, None, :2] - face[:, :, None, anchors, :2]) / scale[:, :, None, None, :]
+        delta = delta.reshape(b, t, 40, 2)
+        valid = (valid_face & present[side])[:, :, None]
+        contact[:, :, side * 40:(side + 1) * 40, :2] = delta * valid[..., None]
+        contact[:, :, side * 40:(side + 1) * 40, 2] = np.exp(-np.linalg.norm(delta, axis=-1)) * valid
+    delta = (hands[0][:, :, pairs, :2] - hands[1][:, :, pairs, :2]) / scale[:, :, None, :]
+    valid = (valid_face & present[0] & present[1])[:, :, None]
+    contact[:, :, 80:, :2] = delta * valid[..., None]
+    contact[:, :, 80:, 2] = np.exp(-np.linalg.norm(delta, axis=-1)) * valid
+    out[:, :, 1272:1536] = np.clip(contact.reshape(b, t, 264), -10., 10.)
+    return out
+
+
+def signer_preprocessing_contract(normalization: str = "signer_zscore") -> dict[str, str]:
+    """Pin the feature transform, independently of the weights/package version."""
+    source = inspect.getsource(normalize_signer_centered).replace("\r\n", "\n")
+    version = SIGNER_PREPROCESSING_VERSION
+    if normalization == "interaction_zscore":
+        source += inspect.getsource(normalize_signer_interactions).replace("\r\n", "\n")
+        version = "shoulder-interactions-v1"
+    return {
+        "version": version,
+        "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+    }
+
+
+def validate_preprocessing_contract(metadata: dict, *, require: bool = False) -> None:
+    normalization = metadata.get("normalization")
+    if normalization not in ("signer_zscore", "interaction_zscore"):
+        return
+    contract = metadata.get("feature_transform")
+    if contract is None and not require:
+        return  # Legacy packages can be audited/migrated, but not served by the app.
+    if contract != signer_preprocessing_contract(normalization):
+        raise ValueError("Feature transform does not match the trained package. Restore matching preprocessing or retrain and export together.")
+
+
 def _import_keras():
     """Import TensorFlow Keras lazily so metadata helpers work without TF."""
     from tensorflow import keras  # pylint: disable=import-outside-toplevel
@@ -207,7 +472,7 @@ def build_preprocessing_payload(
         )
 
     validated_params: dict[str, Any] = {}
-    if norm_key in ("zscore", "signer_zscore"):
+    if norm_key in ("zscore", "signer_zscore", "interaction_zscore"):
         if not normalization_params or "mean" not in normalization_params or "std" not in normalization_params:
             raise ValueError(
                 f"normalization={norm_key!r} requires normalization_params with 'mean' and 'std'."
@@ -254,6 +519,8 @@ def build_preprocessing_payload(
             "stability_min_agree": int(stability_min_agree),
         },
     }
+    if norm_key in ("signer_zscore", "interaction_zscore"):
+        payload["feature_transform"] = signer_preprocessing_contract(norm_key)
     if extra_metadata:
         payload["extra"] = dict(extra_metadata)
     return payload
@@ -270,6 +537,7 @@ def apply_preprocessing(
     Guarantees training and live webcam inference use identical normalization
     and tensor validation.
     """
+    validate_preprocessing_contract(preprocessing_config)
     seq_len = int(preprocessing_config["sequence_length"])
     feat_dim = int(preprocessing_config["feature_dim"])
     validated = validate_sequence_batch(
@@ -283,12 +551,14 @@ def apply_preprocessing(
     if norm_key == "none":
         return validated.astype(np.float32, copy=False)
 
-    if norm_key in ("zscore", "signer_zscore"):
+    if norm_key in ("zscore", "signer_zscore", "interaction_zscore"):
         base = (
             normalize_signer_centered(validated)
             if norm_key == "signer_zscore"
             else validated
         )
+        if norm_key == "interaction_zscore":
+            base = normalize_signer_interactions(validated)
         params = preprocessing_config.get("normalization_params", {})
         mean = np.asarray(params["mean"], dtype=np.float32)
         std = np.asarray(params["std"], dtype=np.float32)
@@ -374,6 +644,7 @@ def export_model_package(
             f"preprocessing config {(preproc['sequence_length'], preproc['feature_dim'])}."
         )
 
+    validate_preprocessing_contract(preproc, require=True)
     model_path = out_dir / model_filename
     label_map_path = out_dir / config.LABEL_MAP_PATH.name
     preprocessing_path = out_dir / config.PREPROCESSING_PATH.name
@@ -476,6 +747,7 @@ def load_model_package(
 
     label_map = json.loads(label_map_path.read_text(encoding="utf-8"))
     preprocessing = json.loads(preprocessing_path.read_text(encoding="utf-8"))
+    validate_preprocessing_contract(preprocessing)
 
     if dictionary_path is not None:
         expected_ids = [entry["id"] for entry in load_vocabulary(dictionary_path)]

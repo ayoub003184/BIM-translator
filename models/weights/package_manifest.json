@@ -33,13 +33,13 @@
     },
     "preprocessing": {
       "filename": "preprocessing.json",
-      "size_bytes": 94762,
-      "size_mb": 0.0904,
-      "sha256": "a664aafab0e5cd5b5618da07850ced45a8cb0150e3e8f3ada0cd8d0718bd7357"
+      "size_bytes": 94966,
+      "size_mb": 0.0906,
+      "sha256": "a242a6bc6940a51ef4c8b8c7e388b394ce214f2882a7c1cd1e000d73b4fd1ad6"
     }
   },
-  "total_size_bytes": 3650248,
-  "total_size_mb": 3.4811,
+  "total_size_bytes": 3650452,
+  "total_size_mb": 3.4813,
   "max_size_mb": 20.0,
   "within_size_budget": true,
   "training_config": {
@@ -70,14 +70,22 @@
   },
   "validation_metrics": {
     "selected_run": "adam_lr1e-3",
-    "val_accuracy": 0.910618,
-    "test_accuracy": 0.902554,
-    "test_macro_f1": 0.0
+    "val_accuracy": 0.9106182795698925,
+    "test_accuracy": 0.9025537634408602,
+    "test_macro_f1": 0.9007890242835972
   },
   "inference_tuning": {
     "report": "inference_tuning.json",
-    "selected_confidence_threshold": 0.58,
+    "selected_confidence_threshold": 0.65,
     "stability_window": 4,
     "stability_min_agree": 3
+  },
+  "recognition_repair": {
+    "evaluated_at_utc": "2026-11-28T08:03:12.796074+00:00",
+    "weights_changed": false,
+    "feature_transform": {
+      "version": "shoulder-centered-v1",
+      "sha256": "589f953f2fb306e3af046f44010975e955717d374b7e16a15e9e8baa60b19f9b"
+    }
   }
 }

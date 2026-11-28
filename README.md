@@ -2,7 +2,9 @@
 
 Real-time **Bahasa Isyarat Malaysia (BIM)** sign language desktop application built with **MediaPipe Holistic**, **TensorFlow / Keras BiLSTM**, and **PyQt6**.
 
-BIMT recognizes all **117 official isolated sign classes** from the **BIM-SIGN Pose v1** dataset using camera-invariant upper-body and hand-geometry normalization (`signer_zscore`), achieving **90.26% test accuracy** (`91.06%` validation accuracy) at **~5.8 ms** compiled CPU inference latency per sequence.
+BIMT classifies **117 isolated sign classes** from **BIM-SIGN Pose v1**, using upper-body and hand-geometry normalization (`signer_zscore`). The repaired package scores **90.26% test accuracy** and **91.06% validation accuracy** on the original clip-level split. These results do not measure accuracy on new webcam users.
+
+The November 28 repair restored the feature transform used to train the deployed weights. The mismatched transform scored **2.42%** on the same 1,488 test clips. At a confidence cutoff of **0.65**, selected on validation only, accepted test predictions are **95.55% correct** with **90.52% coverage**. Weights and all 117 output classes are retained. The app now checks package checksums and the feature-transform version/hash before recognizing signs.
 
 ---
 
@@ -10,9 +12,9 @@ BIMT recognizes all **117 official isolated sign classes** from the **BIM-SIGN P
 
 - **Live Webcam Sign Translation (`Translation` tab):**
   - Real-time MediaPipe Holistic arm & hand skeleton tracking overlay.
-  - Camera-distance and framing invariant `signer_zscore` landmark normalization (works seated at a laptop webcam or standing).
-  - Motion-blur dropout resilience and 3-of-4 temporal stability filtering.
-  - Large **bilingual `English (Malay)`** subtitles (e.g., `Thank you (Terima kasih)`), phrase builder (`Undo`, `Clear`, `Speak`), and offline **English text-to-speech (TTS)** voice output.
+  - The same frozen `signer_zscore` feature transform and training statistics used by the deployed model.
+  - Complete-gesture capture with brief tracking-dropout tolerance and calibrated confidence rejection.
+  - One **bilingual `English (Malay)`** sign result (e.g., `Thank you (Terima kasih)`) and optional offline **English text-to-speech (TTS)**. Sentence assembly has been removed.
 - **Interactive Bidirectional Quiz (`Quiz` tab):**
   - **Sign → Word** and **Word → Sign** 4-option multiple-choice modes.
   - Plays **real human BIM sign video clips (`.mp4`)** alongside 117 offline skeletal `.gif` fallbacks, with live score, accuracy, and streak tracking.
@@ -70,13 +72,23 @@ python main.py
 
 ## Using the Application
 
-1. **Translation:** Click **Start camera**, keep your upper body and hands visible in the frame, and perform one sign at a time. Hold the sign briefly (~1 second) until the subtitle locks in; lower both hands briefly (~0.25s) before signing the next word.
+1. **Translation:** Click **Start camera**, keep your face, shoulders and signing hands visible, and perform one complete sign. Then lower both hands **out of view** until the result appears. Each result replaces the previous sign. Very short captures, captures over 8 seconds, and low-confidence results require another attempt. Keep the original signing orientation; the preview is mirrored only for display.
 2. **Quiz:** Switch between **Sign -> Word** and **Word -> Sign**, select the matching answer card, and click **Next**.
-3. **Practice:** Choose a sign from the dropdown (or click **Random**), optionally check **Hint** to preview the sign video, click **Start**, and perform the sign after the 3-second countdown.
+3. **Practice:** Choose a sign (or click **Random**), check **Hint** for the reference video, click **Start**, and perform the complete sign after the countdown. Lower both hands out of view to finish the attempt.
 
 ---
 
 ## Run Automated Tests
+
+To reproduce the recorded-clip audit with the local dataset:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/audit_recognition.py --compare-broken
+```
+
+Results, per-class scores, and the exact evaluation clip paths are saved in `models/training_logs/recognition_audit.json`. Confidence tuning streams validation clips through the exported statistics; it never recomputes statistics from evaluation data. The experimental face-aware transform is retained separately for future research and is not used by the deployed model. It needs its own trained weights and normalization statistics before use.
+
+Further webcam improvement requires labeled recordings from multiple people and camera setups, with separate held-out people/sessions. Public clips are split by clip because signer IDs are unavailable; do not report this benchmark as signer-independent. `collect_data.py` now captures complete gestures using the same hand-gap boundary and 30-frame resampling as the app. Use anonymous signer/session IDs containing letters, numbers or hyphens. Prioritize low-scoring signs from the audit's `test.per_class` results. Pass `--holdout-self-signers S3 S4` to training to reserve those people's clips for test; never train or calibrate on those clips.
 
 From the project root:
 
@@ -97,12 +109,12 @@ If you want to rebuild the dataset splits or retrain the 117-class BiLSTM model 
    ```
 2. **Train & export the 117-class `signer_zscore` BiLSTM model:**
    ```bash
-   python train_full_117.py
+   python train_full_117.py --output-model-dir models/candidates/full117 --logs-dir models/training_logs/candidate117
    ```
    *(Or run the 4-way Adam vs. SGD learning-rate comparison via `python train.py --mode compare --normalization signer_zscore --augment`.)*
 3. **Calibrate validation confidence threshold:**
    ```bash
-   python scripts/tune_inference_thresholds.py
+   python scripts/tune_inference_thresholds.py --package-dir models/candidates/full117
    ```
 4. **Optional preview media tools:**
    - Rebuild real human BIM `.mp4` clips (requires `pip install yt-dlp`): `python scripts/fetch_real_bim_videos.py --clean-cache`
@@ -135,7 +147,7 @@ If you want to rebuild the dataset splits or retrain the 117-class BiLSTM model 
 │   ├── audio/tts_engine.py        # Offline background English TTS engine
 │   ├── quiz/                      # QuizEngine & PracticeEvaluator state machines
 │   ├── ui/                        # PyQt6 AppWindow, TranslationView, QuizView, PracticeView
-│   ├── utils/                     # Config, ModelAdapter, SentenceBuilder, Vocabulary
+│   ├── utils/                     # Config, ModelAdapter, Vocabulary
 │   └── vision/                    # CameraWorker, LandmarkExtractor, PredictionWorker
 └── tests/                         # Unit & offscreen GUI smoke test suite
 ```

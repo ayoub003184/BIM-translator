@@ -14,6 +14,11 @@ SNAKE_CASE_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 _CACHE: dict[Path, list[dict[str, str]]] = {}
 
 
+def canonical_class_id(class_id: str) -> str:
+    """Match alternate sign forms in practice without merging classifier outputs."""
+    return re.sub(r"_2$", "", class_id.strip())
+
+
 class VocabularyValidationError(ValueError):
     """Raised when bim_dictionary.json fails structural or content validation."""
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 import queue
+import time
+import threading
 from typing import Any
 
 import cv2
@@ -42,6 +44,7 @@ from src.utils.translations import format_bilingual
 from src.vision.camera_worker import CameraWorker
 from src.vision.mediapipe_extractor import draw_landmarks_on_frame
 from src.vision.prediction_worker import default_extractor_factory, detected_groups
+from src.vision.sign_capture import SignCapture, resample_complete_sign
 
 VIDEO_EXTENSIONS = (".mp4", ".webm", ".avi", ".mov")
 
@@ -397,7 +400,7 @@ class _PracticeExtractorWorker(QThread):
         super().__init__(parent)
         self.extractor_factory = extractor_factory
         self._frames: queue.Queue = queue.Queue(maxsize=1)
-        self._running = False
+        self._stop_event = threading.Event()
 
     def submit(self, frame_bgr) -> None:
         try:
@@ -410,7 +413,6 @@ class _PracticeExtractorWorker(QThread):
             self._frames.put_nowait(frame_bgr)
 
     def run(self) -> None:
-        self._running = True
         extractor = None
         try:
             extractor = self.extractor_factory()
@@ -419,7 +421,7 @@ class _PracticeExtractorWorker(QThread):
             return
 
         try:
-            while self._running:
+            while not self._stop_event.is_set():
                 try:
                     frame_bgr = self._frames.get(timeout=0.1)
                 except queue.Empty:
@@ -437,7 +439,7 @@ class _PracticeExtractorWorker(QThread):
                 extractor.close()
 
     def stop(self) -> None:
-        self._running = False
+        self._stop_event.set()
         self.wait()
 
 
@@ -465,6 +467,7 @@ class PracticeView(QWidget):
         self._latest_results = None
         self._hands_visible = False
         self._no_hands_streak = 0
+        self._sign_capture = SignCapture()
 
         self._countdown_timer = QTimer(self)
         self._countdown_timer.setInterval(1000)
@@ -477,7 +480,7 @@ class PracticeView(QWidget):
         title_label.setObjectName("PageTitle")
         self.model_status_label = QLabel(model_status)
         self.model_status_label.setObjectName("AccentStatus")
-        if "Placeholder" in model_status:
+        if "unavailable" in model_status.lower():
             self.model_status_label.setStyleSheet(f"color: {ERROR_RED}; font-weight: 600;")
         header_box.addWidget(title_label)
         header_box.addWidget(self.model_status_label)
@@ -509,6 +512,7 @@ class PracticeView(QWidget):
         self.start_btn.setObjectName("PrimaryButton")
         self.start_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.start_btn.clicked.connect(self.start_attempt)
+        self.start_btn.setEnabled(getattr(adapter, "model_version", "") != "Unavailable")
 
         self.cancel_btn = QPushButton("Cancel")
         self.cancel_btn.setObjectName("SecondaryPill")
@@ -640,15 +644,15 @@ class PracticeView(QWidget):
         self._hands_visible = has_hand
         if has_hand:
             self._no_hands_streak = 0
-            self._latest_results = results
         else:
             self._no_hands_streak += 1
-            if self._no_hands_streak >= config.NO_HANDS_RESET_FRAMES:
-                self._latest_results = None
-            else:
-                self._latest_results = results
+        # Keep face + body landmarks visible even before hands enter view
+        self._latest_results = results
 
     def start_attempt(self) -> None:
+        if getattr(self.adapter, "model_version", "") == "Unavailable":
+            return
+        self._sign_capture.reset()
         if self.evaluator.target is None:
             self.evaluator.start_prompt()
         self._no_hands_streak = 0
@@ -706,25 +710,12 @@ class PracticeView(QWidget):
     def _on_vector_ready(self, vector) -> None:
         if self.evaluator.state != PracticeState.CAPTURING:
             return
-        # Wait until at least one hand enters view before starting the 30-frame window
-        if self.evaluator.captured_frames == 0 and not self._hands_visible:
-            self.state_label.setText("Raise hands to sign...")
+        complete = self._sign_capture.push(vector, self._hands_visible, time.monotonic())
+        self.state_label.setText(self._sign_capture.status)
+        self.progress_bar.setValue(min(len(self._sign_capture.frames), self.evaluator.required_frames))
+        if complete is None:
             return
-        if (
-            self.evaluator.captured_frames > 0
-            and not self._hands_visible
-            and self._no_hands_streak >= config.NO_HANDS_RESET_FRAMES
-        ):
-            # User lowered hands completely mid-attempt; restart capture window cleanly
-            self.evaluator.begin_capturing()
-            self.progress_bar.setValue(0)
-            self.state_label.setText("Raise hands and hold sign...")
-            return
-        if self.evaluator.captured_frames == 0 and self._hands_visible:
-            self.state_label.setText("Capturing sign...")
-
-        result = self.evaluator.push_frame_vector(vector)
-        self.progress_bar.setValue(self.evaluator.captured_frames)
+        result = self.evaluator.evaluate_sequence(resample_complete_sign(complete))
         if self.evaluator.state == PracticeState.ERROR:
             self.state_label.setStyleSheet(f"color: {ERROR_RED};")
             self.state_label.setText(f"⚠ {self.evaluator.error_message}")
@@ -741,9 +732,9 @@ class PracticeView(QWidget):
             if result.matched and result.passes_confidence:
                 self.state_label.setStyleSheet(f"color: {SUCCESS_GREEN};")
                 self.state_label.setText(f"Match! {pred_bilingual} ({result.confidence:.0%})")
-            elif result.matched:
+            elif not result.passes_confidence:
                 self.state_label.setStyleSheet(f"color: {WARNING_AMBER};")
-                self.state_label.setText(f"Close: {pred_bilingual} ({result.confidence:.0%})")
+                self.state_label.setText(f"Uncertain ({result.confidence:.0%}). Please repeat the complete sign.")
             else:
                 self.state_label.setStyleSheet(f"color: {ERROR_RED};")
                 self.state_label.setText(f"Detected: {pred_bilingual} ({result.confidence:.0%})")

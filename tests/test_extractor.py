@@ -232,7 +232,7 @@ def test_prediction_worker_survives_transient_hand_dropout_and_resets_after_gap(
             self.predict_calls = 0
             self.reset_calls = 0
 
-        def predict(self, seq: np.ndarray):
+        def predict_completed(self, seq: np.ndarray):
             assert seq.shape == (config.SEQUENCE_LENGTH, config.FEATURE_DIM)
             self.predict_calls += 1
             return SimpleNamespace(class_id="hi", confidence=0.95, is_stable=True)
@@ -243,7 +243,6 @@ def test_prediction_worker_survives_transient_hand_dropout_and_resets_after_gap(
     adapter = _RecorderAdapter()
     worker = PredictionWorker(
         adapter,
-        predict_every=1,
         no_hands_reset_frames=5,
         extractor_factory=_ScriptedExtractor,
     )
@@ -259,5 +258,5 @@ def test_prediction_worker_survives_transient_hand_dropout_and_resets_after_gap(
 
     # Despite the 2-frame mid-sign dropout, the 30-frame window completed and predicted,
     # and the trailing 5-frame gap then reset the adapter cleanly once.
-    assert adapter.predict_calls >= 1
+    assert adapter.predict_calls == 1
     assert adapter.reset_calls == 1

@@ -26,7 +26,7 @@ from models.export_package import (
     load_model_package,
 )
 from src.utils import config
-from src.utils.dataset_loader import load_dataset_splits
+from src.utils.dataset_loader import discover_clips_in_dir, stratified_group_split
 
 
 def threshold_table(
@@ -87,6 +87,10 @@ def update_package_metadata(
     preprocessing["confidence_threshold"] = report["selected"]["threshold"]
     preprocessing["stability_window"] = report["stability_window"]
     preprocessing["stability_min_agree"] = report["stability_min_agree"]
+    preprocessing["inference_defaults"] = {
+        key: preprocessing[key] for key in
+        ("confidence_threshold", "stability_window", "stability_min_agree")
+    }
     preprocessing["inference_tuning_report"] = "inference_tuning.json"
     _write_json(preprocessing_path, preprocessing)
 
@@ -116,8 +120,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package-dir", type=Path, default=config.MODEL_DIR)
     parser.add_argument("--raw-dir", type=Path, default=config.RAW_KEYPOINTS_DIR)
-    parser.add_argument("--target-precision", type=float, default=0.90)
-    parser.add_argument("--max-samples-per-class", type=int, default=180)
+    parser.add_argument("--target-precision", type=float, default=0.95)
+    parser.add_argument("--max-samples-per-class", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--stability-window", type=int, default=config.STABILITY_WINDOW)
     parser.add_argument("--stability-min-agree", type=int, default=config.STABILITY_MIN_AGREE)
@@ -127,27 +131,21 @@ def main() -> None:
     if not 1 <= args.stability_min_agree <= args.stability_window:
         raise SystemExit("Stability must satisfy 1 <= min-agree <= window.")
 
-    model, _, preprocessing, _ = load_model_package(
+    model, _, preprocessing, manifest = load_model_package(
         args.package_dir,
         dictionary_path=config.DICTIONARY_PATH,
     )
-    _, validation, _, _ = load_dataset_splits(
-        raw_dir=args.raw_dir,
-        dictionary_path=config.DICTIONARY_PATH,
-        seed=config.RANDOM_SEED,
-        sequence_length=int(preprocessing["sequence_length"]),
-        feature_dim=int(preprocessing["feature_dim"]),
-        pad_mode=str(preprocessing.get("pad_mode", "zero")),
-        trim_mode=str(preprocessing.get("trim_mode", "uniform")),
-        max_samples_per_class=args.max_samples_per_class,
-        normalization=str(preprocessing.get("normalization", "none")),
+    _, validation, _ = stratified_group_split(
+        discover_clips_in_dir(args.raw_dir),
+        seed=int(manifest.get("training_config", {}).get("seed", config.RANDOM_SEED)),
+        max_samples_per_class=(args.max_samples_per_class if args.max_samples_per_class is not None
+                               else manifest.get("training_config", {}).get("max_samples_per_class", 180)),
+        holdout_self_signers=set(manifest.get("training_config", {}).get("holdout_self_signers", [])),
     )
-    probabilities = np.asarray(
-        model.predict(validation.X, batch_size=args.batch_size, verbose=0),
-        dtype=np.float32,
-    )
+    from scripts.audit_recognition import predict_records
+    probabilities = predict_records(model, validation, preprocessing, args.batch_size)
     rows = threshold_table(
-        validation.y,
+        np.array([rec.class_index for rec in validation]),
         probabilities,
         np.round(np.arange(0.50, 0.951, 0.01), 2),
     )

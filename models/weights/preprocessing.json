@@ -3371,8 +3371,13 @@
     "trim_mode": "uniform",
     "use_sliding_windows": false
   },
-  "confidence_threshold": 0.58,
+  "confidence_threshold": 0.65,
   "stability_window": 4,
   "stability_min_agree": 3,
-  "inference_tuning_report": "inference_tuning.json"
+  "inference_tuning_report": "inference_tuning.json",
+  "feature_transform": {
+    "version": "shoulder-centered-v1",
+    "sha256": "589f953f2fb306e3af046f44010975e955717d374b7e16a15e9e8baa60b19f9b"
+  },
+  "recognition_mode": "completed_isolated_sign"
 }

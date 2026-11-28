@@ -18,6 +18,7 @@ from models.export_package import (
     export_model_package,
     load_model_package,
     normalize_signer_centered,
+    normalize_signer_face_aware_experimental,
     verify_model_package,
 )
 from models.inference_demo import predict_single_sequence
@@ -145,7 +146,7 @@ def test_zscore_preprocessing_scales_consistently() -> None:
     np.testing.assert_allclose(scaled, 1.0, atol=1e-6)
 
 
-def test_signer_centered_normalization_is_zoom_and_shift_invariant() -> None:
+def test_experimental_face_aware_normalization_is_zoom_and_shift_invariant() -> None:
     rng = np.random.default_rng(7)
     studio = np.zeros((1, 30, 1662), dtype=np.float32)
     pose = studio[:, :, :132].reshape(1, 30, 33, 4)
@@ -161,29 +162,39 @@ def test_signer_centered_normalization_is_zoom_and_shift_invariant() -> None:
     pose[:, :, 23:, 3] = 0.90
 
     face[:, :, :, :3] = rng.uniform(0.44, 0.56, size=(1, 30, 468, 3)).astype(np.float32)
-    face[:, :, 234, :2] = [0.45, 0.30]
-    face[:, :, 454, :2] = [0.55, 0.30]
+    face[:, :, 10, :2] = [0.50, 0.18]   # forehead
+    face[:, :, 1, :2] = [0.50, 0.26]    # nose
+    face[:, :, 13, :2] = [0.50, 0.30]   # lips
+    face[:, :, 152, :2] = [0.50, 0.34]  # chin
+    face[:, :, 234, :2] = [0.45, 0.26]  # left cheek
+    face[:, :, 454, :2] = [0.55, 0.26]  # right cheek
     lh[:, :, :, :3] = rng.uniform(0.40, 0.55, size=(1, 30, 21, 3)).astype(np.float32)
+    lh[:, :, 8, :2] = [0.50, 0.30]      # index finger touching lips!
 
-    # Simulate laptop webcam: 2.2x closer zoom, shifted (+0.12, +0.18), noisy off-screen hips
+    # Simulate laptop webcam + aspect-ratio change (e.g. 16:9 -> 4:3/1:1):
+    # different zoom_x (1.7x) vs zoom_y (2.3x), shifted (+0.12, +0.15), noisy hips
     laptop = studio.copy()
     lp = laptop[:, :, :132].reshape(1, 30, 33, 4)
     lf = laptop[:, :, 132:1536].reshape(1, 30, 468, 3)
     llh = laptop[:, :, 1536:1599].reshape(1, 30, 21, 3)
 
-    zoom = 2.2
-    shift = np.array([0.12, 0.18], dtype=np.float32)
-    lp[:, :, :23, :2] = (lp[:, :, :23, :2] - 0.5) * zoom + 0.5 + shift
-    lp[:, :, :23, 2] *= zoom
+    zoom_xy = np.array([1.7, 2.3], dtype=np.float32)
+    shift = np.array([0.12, 0.15], dtype=np.float32)
+    lp[:, :, :23, :2] = (lp[:, :, :23, :2] - 0.5) * zoom_xy + 0.5 + shift
+    lp[:, :, :23, 2] *= zoom_xy[0]
     lp[:, :, 23:, :] = 2.5  # desk-occluded garbage lower body
-    lf[:, :, :, :2] = (lf[:, :, :, :2] - 0.5) * zoom + 0.5 + shift
-    lf[:, :, :, 2] *= zoom
-    llh[:, :, :, :2] = (llh[:, :, :, :2] - 0.5) * zoom + 0.5 + shift
-    llh[:, :, :, 2] *= zoom
+    lf[:, :, :, :2] = (lf[:, :, :, :2] - 0.5) * zoom_xy + 0.5 + shift
+    lf[:, :, :, 2] *= zoom_xy[0]
+    llh[:, :, :, :2] = (llh[:, :, :, :2] - 0.5) * zoom_xy + 0.5 + shift
+    llh[:, :, :, 2] *= zoom_xy[0]
 
-    norm_studio = normalize_signer_centered(studio)
-    norm_laptop = normalize_signer_centered(laptop)
+    norm_studio = normalize_signer_face_aware_experimental(studio)
+    norm_laptop = normalize_signer_face_aware_experimental(laptop)
     np.testing.assert_allclose(norm_studio, norm_laptop, atol=1e-4)
+    # Verify explicit hand-to-face proximity fires strongly (>1.9) on the lips slot
+    face_slots = norm_studio.reshape(1, 30, -1)[:, :, 132:1536].reshape(1, 30, 468, 3)
+    # Left hand index finger (joint idx 2 in _HAND_KEY_JOINTS) vs lips (anchor idx 4) -> slot 380 + 2*8 + 4 = 400
+    assert float(face_slots[0, 0, 400, 2]) > 1.95
 
 
 def test_predict_single_sequence_with_stub_callable() -> None:

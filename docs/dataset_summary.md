@@ -63,6 +63,6 @@ All shared constants live in `src/utils/config.py` and are enforced across `src/
 
 ## 4. Operational Notes & Limitations
 
-1. **Isolated Sign Scope:** Both training data and live phrase building operate on isolated BIM signs separated by brief hand-lowering gaps, not unrestricted continuous sentence-level BIM grammar.
+1. **Isolated Sign Scope:** Training and live recognition operate on individual BIM signs. Each completed gesture produces one label; sentence and phrase assembly have been removed. Hand-lowering gaps delimit live attempts.
 2. **Participant Metadata Limitation:** Upstream `BIM-SIGN Pose v1` does not publish per-clip `signer_id`; `signer_zscore` geometric normalization mitigates cross-camera and cross-signer framing shift during live webcam usage.
 3. **High-Stakes Disclaimer:** Intended strictly for educational coursework and communication assistance; not certified for medical, legal, or emergency interpretation.

@@ -5,22 +5,23 @@ busy, older frames are dropped: we always process the most recent frame.
 """
 import queue
 import time
+import threading
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
 from src.utils import config
-from src.vision.sequence_slicer import SequenceBuffer
+from src.vision.sign_capture import SignCapture, resample_complete_sign
 
 
 def default_extractor_factory():
     # Imported here so MediaPipe loads inside the worker thread that uses it.
-    # model_complexity=0 doubles CPU pose speed while keeping identical 21-point
-    # hand models and 468-point face landmarks.
+    # model_complexity=1 gives crisp 3D shoulder, 468-face, and 21-hand landmarks
+    # at ~18-22 FPS on CPU while the GUI runs asynchronously on its own thread.
     from src.vision.mediapipe_extractor import LandmarkExtractor
     return LandmarkExtractor(
-        model_complexity=0,
+        model_complexity=1,
         min_detection_confidence=0.5,
-        min_tracking_confidence=0.45,
+        min_tracking_confidence=0.5,
     )
 
 
@@ -40,23 +41,23 @@ class PredictionWorker(QThread):
     overlay_ready = pyqtSignal(object)     # latest MediaPipe results (or None) for skeleton drawing
     extraction_fps = pyqtSignal(float)     # frames extracted per second
     error = pyqtSignal(str)
+    capture_status = pyqtSignal(str)
 
     def __init__(
         self,
         adapter,
-        predict_every: int = config.PREDICT_EVERY_N_FRAMES,
+        min_sign_frames: int = config.MIN_SIGN_FRAMES,
         no_hands_reset_frames: int = config.NO_HANDS_RESET_FRAMES,
         extractor_factory=default_extractor_factory,
         parent=None,
     ):
         super().__init__(parent)
         self.adapter = adapter
-        self.predict_every = max(1, int(predict_every))
+        self.min_sign_frames = max(1, min(config.SEQUENCE_LENGTH, int(min_sign_frames)))
         self.no_hands_reset_frames = max(1, int(no_hands_reset_frames))
         self.extractor_factory = extractor_factory
         self._frames = queue.Queue(maxsize=1)
-        self._running = False
-        self._frame_count = 0
+        self._stop_event = threading.Event()
 
     def submit(self, frame_bgr) -> None:
         """Called from the GUI thread with each new camera frame."""
@@ -70,23 +71,22 @@ class PredictionWorker(QThread):
             self._frames.put_nowait(frame_bgr)
 
     def run(self) -> None:
-        self._running = True
         extractor = None
-        buffer = SequenceBuffer()
-        no_hands_streak = 0
+        capture = SignCapture(min_frames=self.min_sign_frames, gap_frames=self.no_hands_reset_frames)
+        last_status = None
         try:
             extractor = self.extractor_factory()
-        except Exception as exc:  # e.g. MediaPipe missing: keep running without it
+        except Exception as exc:
             self.error.emit(f"Landmark extractor unavailable: {exc}")
+            return
 
         extracted, started = 0, time.monotonic()
         try:
-            while self._running:
+            while not self._stop_event.is_set():
                 try:
                     frame_bgr = self._frames.get(timeout=0.1)
                 except queue.Empty:
                     continue
-                self._frame_count += 1
 
                 if extractor is not None:
                     try:
@@ -102,52 +102,30 @@ class PredictionWorker(QThread):
                         extracted, started = 0, time.monotonic()
 
                     groups = detected_groups(results)
+                    # Always emit overlay_ready so face tracking is visible even before hands rise
+                    self.overlay_ready.emit(results)
+
                     has_hand = groups["left_hand"] or groups["right_hand"]
-                    if has_hand:
-                        no_hands_streak = 0
-                        groups["hands_active"] = True
-                        self.overlay_ready.emit(results)
-                        self.landmarks_ready.emit(groups)
-                        buffer.push(vector)
-                    else:
-                        no_hands_streak += 1
-                        if len(buffer) > 0 and no_hands_streak < self.no_hands_reset_frames:
-                            # Brief motion-blur dropout mid-sign: push zero-filled
-                            # hand slice (matching offline training) without wiping
-                            # the 30-frame window or marking a false sentence gap.
-                            groups["hands_active"] = True
-                            self.overlay_ready.emit(results)
-                            self.landmarks_ready.emit(groups)
-                            buffer.push(vector)
-                        else:
-                            # Sustained no-hands gap separates isolated signs.
-                            groups["hands_active"] = False
-                            self.overlay_ready.emit(None)
-                            self.landmarks_ready.emit(groups)
-                            if len(buffer) > 0:
-                                buffer.clear()
-                                self.adapter.reset()
-                            continue
-
-                    if not buffer.is_full():
+                    groups["hands_active"] = has_hand
+                    self.landmarks_ready.emit(groups)
+                    complete = capture.push(vector, has_hand, time.monotonic())
+                    if capture.status != last_status:
+                        self.capture_status.emit(capture.status)
+                        last_status = capture.status
+                    if complete is None:
                         continue
-                else:
-                    continue
+                    try:
+                        self.adapter.reset()
+                        prediction = self.adapter.predict_completed(resample_complete_sign(complete))
+                    except Exception as exc:
+                        self.error.emit(f"Prediction failed: {exc}")
+                        continue
+                    self.prediction_ready.emit(prediction)
 
-                if self._frame_count % self.predict_every:
-                    continue
-                sequence = buffer.get()
-
-                try:
-                    prediction = self.adapter.predict(sequence)
-                except Exception as exc:  # show the problem instead of crashing the thread
-                    self.error.emit(f"Prediction failed: {exc}")
-                    continue
-                self.prediction_ready.emit(prediction)
         finally:
             if extractor is not None:
                 extractor.close()  # created in this thread, closed in this thread
 
     def stop(self) -> None:
-        self._running = False
+        self._stop_event.set()
         self.wait()

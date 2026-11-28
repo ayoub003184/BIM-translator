@@ -35,12 +35,21 @@ _HAND_CONNECTIONS: tuple[tuple[int, int], ...] = tuple(
     mp.solutions.hands.HAND_CONNECTIONS
 )
 
+_FACE_CONTOUR_CONNECTIONS: tuple[tuple[int, int], ...] = tuple(
+    set(mp.solutions.face_mesh.FACEMESH_FACE_OVAL)
+    | set(mp.solutions.face_mesh.FACEMESH_LIPS)
+    | set(mp.solutions.face_mesh.FACEMESH_LEFT_EYEBROW)
+    | set(mp.solutions.face_mesh.FACEMESH_RIGHT_EYEBROW)
+)
+_FACE_BIM_ZONE_LANDMARKS: tuple[int, ...] = (10, 1, 13, 152, 234, 454)
+
 
 def draw_landmarks_on_frame(frame_bgr: np.ndarray, results: Any) -> np.ndarray:
-    """Return an annotated copy of ``frame_bgr`` showing arms and hands cleanly.
+    """Return an annotated copy of ``frame_bgr`` showing face zones, arms, and hands.
 
-    Skips the dense 468-point face mesh so the user's face stays unobstructed
-    while giving clear visual feedback on shoulder, arm, and finger tracking.
+    Draws a clean face contour (oval, eyebrows, lips, and key BIM facial anchor
+    zones: forehead, nose, lips, chin, cheeks) alongside upper-body arms and
+    21-point hand skeletons so the user sees exact face-and-hand alignment.
     """
     annotated = frame_bgr.copy()
     if results is None or annotated.size == 0:
@@ -48,6 +57,22 @@ def draw_landmarks_on_frame(frame_bgr: np.ndarray, results: Any) -> np.ndarray:
 
     height, width = annotated.shape[:2]
 
+    # 1. Face contour + BIM facial anchor points (forehead, nose, lips, chin, cheeks)
+    face_lm = getattr(results, "face_landmarks", None)
+    if face_lm is not None and getattr(face_lm, "landmark", None):
+        f_pts = face_lm.landmark
+        for a, b in _FACE_CONTOUR_CONNECTIONS:
+            if a < len(f_pts) and b < len(f_pts):
+                xa, ya = int(f_pts[a].x * width), int(f_pts[a].y * height)
+                xb, yb = int(f_pts[b].x * width), int(f_pts[b].y * height)
+                cv2.line(annotated, (xa, ya), (xb, yb), (248, 189, 56), 1, cv2.LINE_AA)
+        for idx in _FACE_BIM_ZONE_LANDMARKS:
+            if idx < len(f_pts):
+                fx, fy = int(f_pts[idx].x * width), int(f_pts[idx].y * height)
+                cv2.circle(annotated, (fx, fy), 3, (255, 255, 255), -1, cv2.LINE_AA)
+                cv2.circle(annotated, (fx, fy), 2, (245, 158, 11), -1, cv2.LINE_AA)
+
+    # 2. Upper-body shoulder & arm connections
     pose_lm = getattr(results, "pose_landmarks", None)
     if pose_lm is not None and getattr(pose_lm, "landmark", None):
         pts = pose_lm.landmark
@@ -168,6 +193,41 @@ def results_to_feature_vector(
     return vector
 
 
+def match_training_aspect(
+    vector: np.ndarray,
+    frame_width: int,
+    frame_height: int,
+    target_aspect: float = config.TRAINING_FRAME_ASPECT,
+    landmark_order: tuple[str, ...] | None = None,
+) -> np.ndarray:
+    """Rescale normalized y so geometry matches a ``target_aspect`` (W/H) frame.
+
+    MediaPipe divides x by frame width and y by frame height. A hand touching
+    the chin is therefore vertically closer to the shoulders, in normalized
+    units, on a 4:3 webcam than in the 16:9 training videos. Scaling y about
+    the frame centre by ``target_aspect / (W / H)`` restores the training
+    proportions; the signer-centred normalization removes the remaining
+    translation and scale. Missing (zero-filled) groups stay zero.
+    """
+    if frame_width <= 0 or frame_height <= 0 or not target_aspect:
+        return vector
+    factor = float(target_aspect) / (float(frame_width) / float(frame_height))
+    if abs(factor - 1.0) < 1e-3:
+        return vector
+    out = np.array(vector, dtype=np.float32, copy=True)
+    order = landmark_order if landmark_order is not None else config.LANDMARK_ORDER
+    offset = 0
+    for group in order:
+        _, count, values, _ = _GROUP_SPECS[group]
+        size = count * values
+        segment = out[offset : offset + size]
+        if np.any(segment != 0.0):
+            ys = segment[1::values]
+            segment[1::values] = 0.5 + (ys - 0.5) * factor
+        offset += size
+    return out
+
+
 class LandmarkExtractor:
     """Reusable MediaPipe Holistic extractor for BGR OpenCV frames."""
 
@@ -180,7 +240,9 @@ class LandmarkExtractor:
         landmark_order: tuple[str, ...] | None = None,
         feature_dim: int | None = None,
         holistic_processor: Any | None = None,
+        target_aspect: float | None = config.TRAINING_FRAME_ASPECT,
     ) -> None:
+        self.target_aspect = target_aspect
         self.landmark_order: tuple[str, ...] = (
             tuple(landmark_order) if landmark_order is not None else tuple(config.LANDMARK_ORDER)
         )
@@ -234,6 +296,11 @@ class LandmarkExtractor:
             landmark_order=self.landmark_order,
             feature_dim=self.feature_dim,
         )
+        if self.target_aspect:
+            height, width = frame_bgr.shape[:2]
+            vector = match_training_aspect(
+                vector, width, height, self.target_aspect, self.landmark_order
+            )
         return vector, results
 
     def close(self) -> None:

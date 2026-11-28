@@ -17,8 +17,7 @@ import numpy as np
 
 from src.quiz.quiz_engine import has_real_video_preview
 from src.utils import config
-from src.utils.sentence_builder import canonical_class_id
-from src.utils.vocabulary import load_vocabulary
+from src.utils.vocabulary import canonical_class_id, load_vocabulary
 from src.vision.sequence_slicer import SequenceBuffer
 
 
@@ -247,9 +246,14 @@ class PracticeEvaluator:
         if not self._buffer.is_full():
             return None
 
+        return self.evaluate_sequence(self._buffer.get())
+
+    def evaluate_sequence(self, sequence: np.ndarray) -> PracticeResult | None:
+        """Evaluate one complete, uniformly sampled practice gesture."""
+        if self._state != PracticeState.CAPTURING or self._target is None:
+            return None
         self._state = PracticeState.EVALUATING
         try:
-            sequence = self._buffer.get()
             prediction = self._adapter.predict(sequence)
         except Exception as exc:
             return self.fail(f"Model evaluation failed: {exc}")

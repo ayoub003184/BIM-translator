@@ -29,6 +29,8 @@ def test_app_window_creates_all_three_pages_and_interacts_cleanly():
     app = QApplication.instance() or QApplication([])
     window = AppWindow()
     assert window.pages.count() == 3
+    assert not hasattr(window.translation_view, "sentence_builder")
+    assert not hasattr(window.translation_view, "sentence_label")
 
     # Quiz page: Sign -> Word answer flow & Word -> Sign mode switch
     window.show_page(1)

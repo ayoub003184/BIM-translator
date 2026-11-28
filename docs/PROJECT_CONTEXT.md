@@ -87,7 +87,7 @@ Confidence and stability settings belong in shared configuration rather than bei
 
 The vocabulary target is the complete 117-class BIM-SIGN Pose vocabulary. The official gloss order is stored in `data/bim_dictionary.json` and must remain identical in training metadata and inference. The original 25-class slice remains useful for pipeline tests, but it is not the final classifier vocabulary.
 
-The source dataset contains isolated signs rather than continuous signed sentences. The live demo therefore builds a controlled basic sentence by accepting one stable isolated sign at a time; removing both hands from view separates signs and permits an intentional repeated word. This must not be described as unrestricted continuous BIM translation.
+The source dataset contains isolated signs. The application recognizes one complete sign per attempt and displays its English/Malay label; it does not assemble sentences. Lowering both hands out of view ends a capture. Short tracking gaps are tolerated, the whole gesture is uniformly sampled to 30 frames, and low-confidence attempts show a retry message. The deployed feature transform is `shoulder-centered-v1`, pinned by version and source hash alongside the original training statistics. Changing feature semantics requires retraining and exporting a matching package.
 
 `data/bim_dictionary.json` is the single source of truth. Each entry should use a stable machine identifier and may contain fields similar to:
 

@@ -1,20 +1,19 @@
 """Model adapter: the only place the app talks to the model.
 
 Translation and practice both call predict(); neither loads the model itself.
-If Team 1's model package is missing or invalid, the app uses DummyModelAdapter,
-which has the same interface and returns fake predictions.
+Invalid packages disable recognition. DummyModelAdapter is for explicit tests only.
 """
 import hashlib
 import json
 import random
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
-from models.export_package import apply_preprocessing
+from models.export_package import apply_preprocessing, validate_preprocessing_contract
 from src.utils import config
 
 
@@ -49,7 +48,7 @@ class StabilityFilter:
         self.recent = deque(maxlen=window)
 
     def update(self, class_index: int, confidence: float) -> bool:
-        self.recent.append(class_index)
+        self.recent.append(class_index if confidence >= self.threshold else None)
         agree = sum(1 for index in self.recent if index == class_index)
         return confidence >= self.threshold and agree >= self.min_agree
 
@@ -106,6 +105,22 @@ class DummyModelAdapter:
         self._calls_left = 0
 
 
+class UnavailableModelAdapter:
+    """Fail closed: never turn a missing or invalid model into fake recognition."""
+    model_version = "Unavailable"
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+    def predict(self, sequence: np.ndarray) -> Prediction:
+        raise ModelLoadError(self.reason)
+
+    predict_completed = predict
+
+    def reset(self) -> None:
+        pass
+
+
 class ModelAdapter:
     """Loads Team 1's model package and turns one sequence into a Prediction.
 
@@ -131,10 +146,12 @@ class ModelAdapter:
         manifest_path = model_path.parent / "package_manifest.json"
         manifest_version = None
         if manifest_path.is_file():
-            try:
-                manifest_version = _read_json(manifest_path).get("package_version")
-            except ModelLoadError:
-                manifest_version = None
+            manifest = _read_json(manifest_path)
+            manifest_version = manifest.get("package_version")
+            for key, path in zip(("model", "label_map", "preprocessing"), paths):
+                record = manifest.get("files", {}).get(key, {})
+                if record.get("filename") != path.name or record.get("sha256") != _sha256(path):
+                    raise ModelLoadError(f"Package checksum mismatch: {path.name}.")
         self.model_version = str(
             self.metadata.get("model_version") or manifest_version or "v1.0"
         )
@@ -142,17 +159,25 @@ class ModelAdapter:
         self.model = _load_keras_model(model_path)
         self._check_model_shape()
         self._fast_infer = _build_fast_infer(self.model)
+        settings = dict(self.metadata.get("inference_defaults", {}))
+        settings.update({key: self.metadata[key] for key in
+                         ("confidence_threshold", "stability_window", "stability_min_agree")
+                         if key in self.metadata})
         self.stability = StabilityFilter(
             threshold=float(
-                self.metadata.get("confidence_threshold", config.CONFIDENCE_THRESHOLD)
+                settings.get("confidence_threshold", config.CONFIDENCE_THRESHOLD)
             ),
-            window=int(self.metadata.get("stability_window", config.STABILITY_WINDOW)),
+            window=int(settings.get("stability_window", config.STABILITY_WINDOW)),
             min_agree=int(
-                self.metadata.get("stability_min_agree", config.STABILITY_MIN_AGREE)
+                settings.get("stability_min_agree", config.STABILITY_MIN_AGREE)
             ),
         )
 
     def _check_metadata(self, model_path: Path) -> None:
+        try:
+            validate_preprocessing_contract(self.metadata, require=True)
+        except ValueError as exc:
+            raise ModelLoadError(str(exc)) from exc
         for key, expected in (("sequence_length", config.SEQUENCE_LENGTH),
                               ("feature_dim", config.FEATURE_DIM)):
             if self.metadata.get(key) != expected:
@@ -171,6 +196,12 @@ class ModelAdapter:
             raise ModelLoadError(
                 f"Model output {self.model.output_shape}, expected {expected_out} "
                 "(one per class in label_map.json).")
+
+    def predict_completed(self, sequence: np.ndarray) -> Prediction:
+        """One complete gesture: use calibrated clip confidence, not repeated votes."""
+        prediction = self.predict(sequence)
+        self.reset()
+        return replace(prediction, is_stable=prediction.confidence >= self.stability.threshold)
 
     def predict(self, sequence: np.ndarray) -> Prediction:
         check_sequence_shape(sequence)
@@ -213,6 +244,8 @@ def _read_label_map(path: Path) -> tuple[list[str], list[str]]:
         raise ModelLoadError(
             "label_map.json needs a non-empty 'index_to_id' (or legacy 'classes') list."
         )
+    if len(set(classes)) != len(classes):
+        raise ModelLoadError("label_map.json contains duplicate class IDs.")
     try:
         from src.utils.vocabulary import load_vocabulary
         labels = {entry["id"]: entry["label_ms"] for entry in load_vocabulary()}

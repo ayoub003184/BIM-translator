@@ -51,10 +51,15 @@ RANDOM_SEED = 42                       # agree with Team 1
 
 # --------------------------------------------------- Real-time inference
 CAMERA_INDEX = 0                       # may differ per computer (e.g. a Mac with an iPhone nearby)
-CONFIDENCE_THRESHOLD = 0.65            # start value; tuned on validation results in preprocessing.json
+# BIM-SIGN Pose clips were extracted from 16:9 video (face height/width ratio
+# 2.15 in normalized coordinates). MediaPipe normalizes x by frame width and y
+# by frame height, so live frames with another aspect (4:3 webcam, square
+# preview clip) are rescaled vertically to this aspect before inference.
+TRAINING_FRAME_ASPECT = 16.0 / 9.0
+CONFIDENCE_THRESHOLD = 0.60            # start value; tuned on validation results in preprocessing.json
 STABILITY_WINDOW = 4                   # sliding window over recent sequence predictions
 STABILITY_MIN_AGREE = 3                # 3-of-4 agreement for responsive isolated-sign lock
-PREDICT_EVERY_N_FRAMES = 3             # run compiled model on every 3rd extracted frame
+MIN_SIGN_FRAMES = 14                   # minimum active gesture frames (~0.8s) before resampling to 30
 NO_HANDS_RESET_FRAMES = 5              # consecutive no-hand frames required to clear buffer/gap
 
 # ---------------------------------------------- Speech, quiz and practice
@@ -62,8 +67,5 @@ TTS_COOLDOWN_SEC = 3.0
 QUIZ_NUM_OPTIONS = 4
 PRACTICE_COUNTDOWN_SEC = 3
 
-# ------------------------------------------------ Sentence construction
-# The model recognizes isolated signs. Stable signs are accumulated into a
-# controlled multi-sign phrase; this is intentionally not presented as
-# unrestricted continuous BIM translation.
-SENTENCE_MAX_TOKENS = 12
+MAX_SIGN_FRAMES = 240                  # reject overlong captures instead of classifying a tail
+MAX_SIGN_SECONDS = 8.0
