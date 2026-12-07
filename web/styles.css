@@ -27,7 +27,7 @@ h1 { margin-bottom: 0; font-size: 28px; letter-spacing: -0.04em; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 14px 40px #1e3a8a0d; padding: 22px; margin-bottom: 16px; }
 h2 { margin-bottom: 4px; font-size: 22px; }
 .status { color: var(--blue); font-weight: 650; margin-bottom: 4px; }
-.note, .capture-status { color: var(--muted); font-size: 13px; margin-bottom: 0; }
+.capture-status { color: var(--muted); font-size: 13px; margin-bottom: 0; }
 .video-wrap { position: relative; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; border-radius: 15px; background: #0f172a; }
 video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .camera-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #cbd5e1; pointer-events: none; }
