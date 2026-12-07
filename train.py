@@ -393,7 +393,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Anonymous self-recorded signer IDs reserved entirely for test.")
     parser.add_argument(
         "--normalization",
-        choices=("none", "zscore", "signer_zscore"),
+        choices=("none", "zscore", "signer_zscore", "interaction_zscore"),
         default="none",
     )
     parser.add_argument(

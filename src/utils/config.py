@@ -57,10 +57,11 @@ CAMERA_INDEX = 0                       # may differ per computer (e.g. a Mac wit
 # preview clip) are rescaled vertically to this aspect before inference.
 TRAINING_FRAME_ASPECT = 16.0 / 9.0
 CONFIDENCE_THRESHOLD = 0.60            # start value; tuned on validation results in preprocessing.json
+MINIMUM_CLASS_MARGIN = 0.08            # top-1 probability must separate from top-2
 STABILITY_WINDOW = 4                   # sliding window over recent sequence predictions
 STABILITY_MIN_AGREE = 3                # 3-of-4 agreement for responsive isolated-sign lock
 MIN_SIGN_FRAMES = 14                   # minimum active gesture frames (~0.8s) before resampling to 30
-NO_HANDS_RESET_FRAMES = 5              # consecutive no-hand frames required to clear buffer/gap
+NO_HANDS_RESET_FRAMES = 8              # tolerate short face-adjacent hand occlusions
 
 # ---------------------------------------------- Speech, quiz and practice
 TTS_COOLDOWN_SEC = 3.0

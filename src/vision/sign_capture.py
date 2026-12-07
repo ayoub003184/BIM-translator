@@ -9,7 +9,7 @@ class SignCapture:
     def __init__(self, min_frames=config.MIN_SIGN_FRAMES, gap_frames=config.NO_HANDS_RESET_FRAMES,
                  max_frames=config.MAX_SIGN_FRAMES, max_seconds=config.MAX_SIGN_SECONDS):
         self.min_frames = min_frames
-        self.gap_frames = gap_frames
+        self.gap_frames = max(1, int(gap_frames))
         self.max_frames = max_frames
         self.max_seconds = max_seconds
         self.reset()
@@ -39,7 +39,8 @@ class SignCapture:
             return None
         if self.started is None:
             self.started = timestamp
-        self.frames.extend(self.pending_gap if self.frames else [])
+        # Do not append zero-filled tracking failures to the gesture. They are
+        # tolerated as a gap and the next valid frame continues the same sign.
         self.pending_gap.clear()
         self.frames.append(vector)
         self.status = "Capturing sign — lower both hands out of view when finished."

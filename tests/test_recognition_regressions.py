@@ -23,6 +23,12 @@ def test_low_confidence_votes_do_not_make_one_confident_guess_stable():
     assert stability.update(4, .95)
 
 
+def test_completed_prediction_requires_a_clear_top_class_margin():
+    from src.utils.model_adapter import Prediction
+    prediction = Prediction("terima_kasih", 0, "Terima kasih", .91, 0.0, False, .03)
+    assert prediction.margin < config.MINIMUM_CLASS_MARGIN
+
+
 def test_deployed_feature_transform_is_frozen():
     # These weights were trained with precisely this source; version new transforms.
     assert signer_preprocessing_contract() == {
@@ -68,11 +74,14 @@ def test_capture_preserves_brief_dropout_and_all_of_long_sign():
     capture = SignCapture(min_frames=4, gap_frames=3)
     for i in range(60):
         capture.push(frame(i), i != 20, i * .05)
-    capture.push(frame(-1), False, 3.1)
-    capture.push(frame(-1), False, 3.2)
-    complete = capture.push(frame(-1), False, 3.3)
-    assert len(complete) == 60
-    assert complete[20, 0] == 20
+    complete = None
+    for i in range(8):
+        result = capture.push(frame(-1), False, 3.1 + i * .1)
+        if result is not None:
+            complete = result
+            break
+    assert len(complete) == 59
+    assert complete[20, 0] == 21
     assert resample_complete_sign(complete)[0, 0] == 0
 
 

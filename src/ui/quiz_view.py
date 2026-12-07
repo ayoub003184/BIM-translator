@@ -480,12 +480,7 @@ class PracticeView(QWidget):
         header_box.setSpacing(2)
         title_label = QLabel("Practice")
         title_label.setObjectName("PageTitle")
-        self.model_status_label = QLabel(model_status)
-        self.model_status_label.setObjectName("AccentStatus")
-        if "unavailable" in model_status.lower():
-            self.model_status_label.setStyleSheet(f"color: {ERROR_RED}; font-weight: 600;")
         header_box.addWidget(title_label)
-        header_box.addWidget(self.model_status_label)
 
         # --- Card 1: Target Sign & Attempt Controls ---
         top_card = QFrame()

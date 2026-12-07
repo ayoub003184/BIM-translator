@@ -26,9 +26,6 @@ from src.ui.quiz_view import PracticeView, QuizView
 from src.ui.theme import (
     APP_STYLESHEET,
     FONT_FAMILY,
-    TEXT_MUTED,
-    TEXT_PRIMARY,
-    build_brand_curve_pixmap,
     build_logo_pixmap,
     build_wordmark_label,
     ensure_fonts_loaded,
@@ -103,9 +100,6 @@ class AppWindow(QMainWindow):
         wordmark_box.setSpacing(0)
         wordmark_box.setContentsMargins(0, 0, 0, 0)
         wordmark_box.addWidget(build_wordmark_label())
-        curve = QLabel()
-        curve.setPixmap(build_brand_curve_pixmap(58, 8))
-        wordmark_box.addWidget(curve)
         brand_layout.addWidget(logo_icon)
         brand_layout.addLayout(wordmark_box)
         nav_bar_layout.addLayout(brand_layout)
@@ -128,24 +122,6 @@ class AppWindow(QMainWindow):
         nav_bar_layout.addLayout(tabs_layout)
 
         nav_bar_layout.addStretch(1)
-
-        # Right: Model status badge matching top-right profile/action cluster
-        right_cluster = QHBoxLayout()
-        right_cluster.setSpacing(10)
-        badge = QLabel("AI")
-        badge.setObjectName("StatusBadgeIcon")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(34, 34)
-        is_placeholder = isinstance(self.adapter, UnavailableModelAdapter)
-        version_text = getattr(self.adapter, "model_version", "Demo")
-        meta_label = QLabel(
-            f'<span style="color:{TEXT_MUTED}; font-size:11px;">BIM Signs ({len(vocabulary)})</span><br>'
-            f'<span style="color:{TEXT_PRIMARY}; font-weight:700; font-size:12px;">'
-            f'{"Model unavailable" if is_placeholder else f"BIMT {version_text}"}</span>'
-        )
-        right_cluster.addWidget(badge)
-        right_cluster.addWidget(meta_label)
-        nav_bar_layout.addLayout(right_cluster)
 
         central = QWidget()
         central.setObjectName("AppCentral")

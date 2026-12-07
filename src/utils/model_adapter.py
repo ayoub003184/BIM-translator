@@ -26,6 +26,7 @@ class Prediction:
     confidence: float    # probability of the top class, 0.0-1.0
     timestamp: float     # time.time() when the prediction was made
     is_stable: bool      # passed the confidence and stability checks
+    margin: float = 1.0  # top-1 minus top-2 probability; low margins are ambiguous
 
 
 class ModelLoadError(Exception):
@@ -184,6 +185,7 @@ class ModelAdapter:
                 settings.get("stability_min_agree", config.STABILITY_MIN_AGREE)
             ),
         )
+        self.minimum_margin = float(self.metadata.get("minimum_class_margin", config.MINIMUM_CLASS_MARGIN))
 
     def _check_metadata(self, model_path: Path) -> None:
         try:
@@ -213,7 +215,11 @@ class ModelAdapter:
         """One complete gesture: use calibrated clip confidence, not repeated votes."""
         prediction = self.predict(sequence)
         self.reset()
-        return replace(prediction, is_stable=prediction.confidence >= self.stability.threshold)
+        return replace(
+            prediction,
+            is_stable=(prediction.confidence >= self.stability.threshold
+                       and prediction.margin >= self.minimum_margin),
+        )
 
     def predict(self, sequence: np.ndarray) -> Prediction:
         check_sequence_shape(sequence)
@@ -242,6 +248,8 @@ class ModelAdapter:
         )
         class_index = int(np.argmax(probabilities))
         confidence = float(probabilities[class_index])
+        top_two = np.partition(probabilities, -2)[-2:]
+        margin = float(top_two[-1] - top_two[-2])
         return Prediction(
             class_id=self.class_ids[class_index],
             class_index=class_index,
@@ -249,6 +257,7 @@ class ModelAdapter:
             confidence=confidence,
             timestamp=time.time(),
             is_stable=self.stability.update(class_index, confidence),
+            margin=margin,
         )
 
     def reset(self) -> None:

@@ -278,7 +278,17 @@ QStatusBar {{
 
 
 def build_logo_pixmap(size: int = 36) -> QPixmap:
-    """Render the BIMT vector icon into a crisp QPixmap."""
+    """Render the BIMT communication logo, with the vector mark as fallback."""
+    generated_logo = config.ASSETS_DIR / "bimt_logo_v2.png"
+    if generated_logo.is_file():
+        pixmap = QPixmap(str(generated_logo))
+        if not pixmap.isNull():
+            return pixmap.scaled(
+                size,
+                size,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     renderer = QSvgRenderer(QByteArray(BIMT_LOGO_SVG.encode("utf-8")))

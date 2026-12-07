@@ -35,12 +35,7 @@ class TranslationView(QWidget):
         header_box.setSpacing(2)
         title_label = QLabel("Individual signs")
         title_label.setObjectName("PageTitle")
-        self.model_status_label = QLabel(model_status)
-        self.model_status_label.setObjectName("AccentStatus")
-        if "unavailable" in model_status.lower():
-            self.model_status_label.setStyleSheet(f"color: {ERROR_RED}; font-weight: 600;")
         header_box.addWidget(title_label)
-        header_box.addWidget(self.model_status_label)
 
         # --- Card 1: Camera & Big Subtitles ---
         camera_card = QFrame()

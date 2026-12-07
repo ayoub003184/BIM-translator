@@ -35,4 +35,8 @@ data/keypoints/
 
 # Reproducible experiment outputs (keep selected final evidence separately)
 models/training_logs/
+models/candidates/
+
+# Office temporary lock files
+docs/~$*.docx
 
