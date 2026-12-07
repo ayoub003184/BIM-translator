@@ -1,4 +1,4 @@
-const CACHE_NAME = "bimt-browser-demo-v5";
+const CACHE_NAME = "bimt-browser-demo-v6";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
@@ -21,7 +21,8 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(
     keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
-  )));
+  )).then(() => self.clients.matchAll({ type: "window" }))
+    .then(clients => clients.forEach(client => client.navigate(client.url))));
   self.clients.claim();
 });
 
