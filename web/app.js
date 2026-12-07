@@ -12,6 +12,7 @@ const state = {
   gapFrames: 0,
   busy: false,
   capturing: false,
+  lastResultsAt: 0,
 };
 
 if ("serviceWorker" in navigator) {
@@ -99,6 +100,24 @@ function matchTrainingAspect(vector, width, height) {
     }
   }
   return output;
+}
+
+function hasActiveSigningHand(vector, hasRawHand) {
+  if (!hasRawHand) return false;
+  const leftShoulder = 11 * 4; const rightShoulder = 12 * 4;
+  const lx = vector[leftShoulder]; const ly = vector[leftShoulder + 1];
+  const rx = vector[rightShoulder]; const ry = vector[rightShoulder + 1];
+  const lv = vector[leftShoulder + 3]; const rv = vector[rightShoulder + 3];
+  if (lv <= 0.2 || rv <= 0.2) return true;
+  const shoulderWidth = Math.abs(lx - rx);
+  if (shoulderWidth < 0.05) return true;
+  const waistY = ((ly + ry) / 2) + 1.5 * shoulderWidth;
+  for (const start of [1536, 1599]) {
+    if (vector[start] === 0 && vector[start + 1] === 0 && vector[start + 2] === 0) continue;
+    const handY = (vector[start + 1] + vector[start + 9 * 3 + 1]) / 2;
+    if (handY <= waistY) return true;
+  }
+  return false;
 }
 
 function resample(frames, targetLength) {
@@ -239,6 +258,7 @@ async function classify(sequence) {
 }
 
 async function onResults(results) {
+  state.lastResultsAt = performance.now();
   drawLandmarks(results);
   if (state.busy) return;
   const facePresent = Boolean(results.faceLandmarks && results.faceLandmarks.length);
@@ -249,9 +269,10 @@ async function onResults(results) {
       ? (facePresent ? "Face and hands tracked — perform one sign." : "Hands tracked — move your face into view too.")
       : (facePresent ? "Face tracked — show your hands to begin." : "Looking for your face and hands…");
   }
-  if (handsPresent) {
-    const video = $("camera");
-    state.frames.push(matchTrainingAspect(featureVector(results), video.videoWidth, video.videoHeight));
+  const video = $("camera");
+  const frame = matchTrainingAspect(featureVector(results), video.videoWidth, video.videoHeight);
+  if (hasActiveSigningHand(frame, handsPresent)) {
+    state.frames.push(frame);
     state.capturing = true; state.gapFrames = 0;
     $("capture-status").textContent = `Capturing sign (${state.frames.length} frames)… lower both hands to finish.`;
     return;
@@ -298,14 +319,24 @@ async function startCamera() {
     if (!video.videoWidth || !video.videoHeight) throw new Error("The camera did not provide usable video frames.");
     state.holistic = new Holistic({ locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/${file}` });
     state.holistic.setOptions({ modelComplexity: 1, smoothLandmarks: true, enableSegmentation: false,
-      smoothSegmentation: false, refineFaceLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      smoothSegmentation: false, refineFaceLandmarks: false, minDetectionConfidence: 0.45, minTrackingConfidence: 0.35 });
     state.holistic.onResults(onResults);
+    // Force initialization and verify that this browser can produce landmarks
+    // before starting the continuous loop. This mirrors the laptop extractor's
+    // first synchronous process() call and avoids silent WebAssembly startup failures.
+    await state.holistic.send({ image: video });
     state.camera = { stream, stopped: false, frameBusy: false, frameHandle: null };
     const processFrame = async () => {
       if (!state.camera || state.camera.stopped) return;
       if (!state.camera.frameBusy) {
         state.camera.frameBusy = true;
         try { await state.holistic.send({ image: video }); }
+        catch (error) {
+          console.error(error);
+          status("Browser landmark tracking failed. Reload in Chrome or Edge and try again.", true);
+          stopCamera();
+          return;
+        }
         finally { state.camera.frameBusy = false; }
       }
       state.camera.frameHandle = requestAnimationFrame(processFrame);
