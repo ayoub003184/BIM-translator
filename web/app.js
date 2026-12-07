@@ -257,6 +257,27 @@ async function classify(sequence) {
   }
 }
 
+async function recognizeSequence(sequence) {
+  if (sequence.length < 14) {
+    $("capture-status").textContent = "The sign was too short; try again.";
+    return;
+  }
+  state.busy = true;
+  state.capturing = false;
+  state.frames = [];
+  state.gapFrames = 0;
+  $("capture-status").textContent = "Recognizing on this device…";
+  try {
+    await classify(sequence);
+  } catch (error) {
+    console.error(error);
+    status("Browser inference failed. Reload the page and try again.", true);
+  } finally {
+    state.busy = false;
+    $("capture-status").textContent = "Perform one sign, then lower both hands to finish.";
+  }
+}
+
 async function onResults(results) {
   state.lastResultsAt = performance.now();
   drawLandmarks(results);
@@ -275,23 +296,15 @@ async function onResults(results) {
     state.frames.push(frame);
     state.capturing = true; state.gapFrames = 0;
     $("capture-status").textContent = `Capturing sign (${state.frames.length} frames)… lower both hands to finish.`;
+    // A complete webcam sign is normally 30 frames. Finalize at 45 as a
+    // fallback when a browser keeps reporting a hand after it is lowered.
+    if (state.frames.length >= 45) await recognizeSequence(state.frames.slice());
     return;
   }
   if (!state.capturing) return;
   state.gapFrames += 1;
   if (state.gapFrames < 8) return;
-  const sequence = state.frames;
-  state.frames = []; state.gapFrames = 0; state.capturing = false;
-  if (sequence.length < 14) {
-    $("capture-status").textContent = "The sign was too short; try again.";
-    return;
-  }
-  state.busy = true;
-  $("capture-status").textContent = "Recognizing on this device…";
-  try { await classify(sequence); }
-  catch (error) { console.error(error); status("Browser inference failed. Reload the page and try again.", true); }
-  state.busy = false;
-  $("capture-status").textContent = "Perform one sign, then lower both hands to finish.";
+  await recognizeSequence(state.frames.slice());
 }
 
 async function startCamera() {

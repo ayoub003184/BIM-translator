@@ -1,4 +1,4 @@
-const CACHE_NAME = "bimt-browser-demo-v6";
+const CACHE_NAME = "bimt-browser-demo-v7";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
