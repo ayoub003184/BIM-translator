@@ -26,9 +26,11 @@ Quick Tunnel URL is temporary; a new URL is normally generated after restart.
 
 ## GitHub Pages
 
-Publish the `web/` directory as the Pages artifact (or copy its contents to a
-Pages branch). The site must be served over HTTPS for camera permissions. The
-model files are already included under `web/model/`.
+The repository includes `.github/workflows/deploy-web.yml`, which publishes the
+`web/` directory after each push. In GitHub, open **Settings → Pages**, choose
+**GitHub Actions** as the source, and run the workflow once. The resulting URL
+is permanent and HTTPS, so it can be printed in a QR code. The model files are
+already included under `web/model/`.
 
 ## Model conversion
 
