@@ -13,6 +13,7 @@ const state = {
   busy: false,
   capturing: false,
   lastResultsAt: 0,
+  overlayTick: 0,
 };
 
 if ("serviceWorker" in navigator) {
@@ -44,7 +45,7 @@ function drawLandmarks(results) {
       ctx.fill();
     }
   };
-  draw(results.faceLandmarks, "rgba(59, 130, 246, .55)", 1.4, 4);
+  draw(results.faceLandmarks, "rgba(59, 130, 246, .55)", 1.2, 8);
   draw(results.poseLandmarks, "#f59e0b", 3, 1);
   draw(results.leftHandLandmarks, "#22c55e", 4, 1);
   draw(results.rightHandLandmarks, "#ef4444", 4, 1);
@@ -258,7 +259,7 @@ async function classify(sequence) {
 }
 
 async function recognizeSequence(sequence) {
-  if (sequence.length < 14) {
+  if (sequence.length < 6) {
     $("capture-status").textContent = "The sign was too short; try again.";
     return;
   }
@@ -280,7 +281,8 @@ async function recognizeSequence(sequence) {
 
 async function onResults(results) {
   state.lastResultsAt = performance.now();
-  drawLandmarks(results);
+  state.overlayTick += 1;
+  if (state.overlayTick % 2 === 0) drawLandmarks(results);
   if (state.busy) return;
   const facePresent = Boolean(results.faceLandmarks && results.faceLandmarks.length);
   const handsPresent = Boolean((results.leftHandLandmarks && results.leftHandLandmarks.length) ||
@@ -296,9 +298,9 @@ async function onResults(results) {
     state.frames.push(frame);
     state.capturing = true; state.gapFrames = 0;
     $("capture-status").textContent = `Capturing sign (${state.frames.length} frames)… lower both hands to finish.`;
-    // A complete webcam sign is normally 30 frames. Finalize at 45 as a
+    // A complete webcam sign is normally 30 frames. Finalize at 30 as a
     // fallback when a browser keeps reporting a hand after it is lowered.
-    if (state.frames.length >= 45) await recognizeSequence(state.frames.slice());
+    if (state.frames.length >= 30) await recognizeSequence(state.frames.slice());
     return;
   }
   if (!state.capturing) return;
@@ -331,7 +333,7 @@ async function startCamera() {
     }
     if (!video.videoWidth || !video.videoHeight) throw new Error("The camera did not provide usable video frames.");
     state.holistic = new Holistic({ locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/${file}` });
-    state.holistic.setOptions({ modelComplexity: 1, smoothLandmarks: true, enableSegmentation: false,
+    state.holistic.setOptions({ modelComplexity: 0, smoothLandmarks: true, enableSegmentation: false,
       smoothSegmentation: false, refineFaceLandmarks: false, minDetectionConfidence: 0.45, minTrackingConfidence: 0.35 });
     state.holistic.onResults(onResults);
     // Force initialization and verify that this browser can produce landmarks
