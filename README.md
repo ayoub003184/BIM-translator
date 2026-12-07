@@ -68,6 +68,20 @@ python main.py
 .\.venv\Scripts\python.exe main.py
 ```
 
+### Optional browser demo for a presentation QR code
+
+The `web/` directory contains a static TensorFlow.js version of the 117-class
+model. It downloads the model on the first visit, caches it in the browser, and
+keeps camera frames and inference on the visitor's device. Test it locally with:
+
+```powershell
+python -m http.server 7860 --directory web
+```
+
+For a temporary public presentation URL, run `cloudflared tunnel --url
+http://localhost:7860` while the laptop remains awake. See [`web/README.md`](web/README.md)
+for GitHub Pages and QR-demo instructions.
+
 ---
 
 ## Using the Application
@@ -143,6 +157,7 @@ If you want to rebuild the dataset splits or retrain the 117-class BiLSTM model 
 │   ├── evaluate.py                # Metrics, confusion matrix & latency benchmark
 │   └── weights/                   # Verified deployable model bundle (bim_bilstm.keras)
 ├── scripts/                       # Dataset prep, threshold tuning & video preview tools
+├── web/                            # Browser-local TensorFlow.js demo for QR presentations
 ├── src/
 │   ├── audio/tts_engine.py        # Offline background English TTS engine
 │   ├── quiz/                      # QuizEngine & PracticeEvaluator state machines

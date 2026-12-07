@@ -1,0 +1,1065 @@
+{
+  "version": "1.0",
+  "num_classes": 117,
+  "index_to_id": [
+    "abang",
+    "ada",
+    "adik_lelaki",
+    "adik_perempuan",
+    "air",
+    "ambil",
+    "anak",
+    "anak_lelaki",
+    "anak_perempuan",
+    "apa",
+    "apa_khabar",
+    "arah",
+    "assalamualaikum",
+    "awak",
+    "ayah",
+    "baca",
+    "bagaimana",
+    "bahasa_isyarat",
+    "baik",
+    "baik_2",
+    "bapa_saudara",
+    "bas",
+    "bawa",
+    "belajar",
+    "beli",
+    "beli_2",
+    "berapa",
+    "berjalan",
+    "berlari",
+    "bila",
+    "bola",
+    "boleh",
+    "bomba",
+    "buang",
+    "buat",
+    "cuaca",
+    "curi",
+    "dapat",
+    "dari",
+    "datuk",
+    "duit",
+    "emak",
+    "emak_saudara",
+    "esok",
+    "gambar",
+    "hari",
+    "hi",
+    "hilang_habis",
+    "hospital",
+    "hujan",
+    "jahat",
+    "jalan",
+    "jam",
+    "jangan",
+    "jumpa",
+    "kacau",
+    "kafetaria",
+    "kakak",
+    "kedai",
+    "keluarga",
+    "kereta",
+    "keretapi",
+    "kesakitan",
+    "khabar_baik",
+    "lelaki",
+    "lemak",
+    "lupa",
+    "main",
+    "makan",
+    "mana",
+    "marah",
+    "marah_2",
+    "mari",
+    "mari_2",
+    "masa",
+    "masalah",
+    "minum",
+    "mohon",
+    "mohon_2",
+    "nama",
+    "nasi",
+    "nasi_lemak",
+    "nenek",
+    "panas",
+    "panas_2",
+    "pandai",
+    "pandai_2",
+    "payung",
+    "pen",
+    "pensil",
+    "perempuan",
+    "pergi",
+    "pergi_2",
+    "perlahan",
+    "perlahan_2",
+    "pinjam",
+    "polis",
+    "pukul",
+    "ribut",
+    "sampai",
+    "saudara",
+    "saya",
+    "sejuk",
+    "sekolah",
+    "selamat_pagi",
+    "siapa",
+    "sudah",
+    "suka",
+    "tandas",
+    "tanya",
+    "teh_tarik",
+    "teksi",
+    "terima_kasih",
+    "tidur",
+    "tolong",
+    "tolong_2",
+    "waalaikumussalam"
+  ],
+  "id_to_index": {
+    "abang": 0,
+    "ada": 1,
+    "adik_lelaki": 2,
+    "adik_perempuan": 3,
+    "air": 4,
+    "ambil": 5,
+    "anak": 6,
+    "anak_lelaki": 7,
+    "anak_perempuan": 8,
+    "apa": 9,
+    "apa_khabar": 10,
+    "arah": 11,
+    "assalamualaikum": 12,
+    "awak": 13,
+    "ayah": 14,
+    "baca": 15,
+    "bagaimana": 16,
+    "bahasa_isyarat": 17,
+    "baik": 18,
+    "baik_2": 19,
+    "bapa_saudara": 20,
+    "bas": 21,
+    "bawa": 22,
+    "belajar": 23,
+    "beli": 24,
+    "beli_2": 25,
+    "berapa": 26,
+    "berjalan": 27,
+    "berlari": 28,
+    "bila": 29,
+    "bola": 30,
+    "boleh": 31,
+    "bomba": 32,
+    "buang": 33,
+    "buat": 34,
+    "cuaca": 35,
+    "curi": 36,
+    "dapat": 37,
+    "dari": 38,
+    "datuk": 39,
+    "duit": 40,
+    "emak": 41,
+    "emak_saudara": 42,
+    "esok": 43,
+    "gambar": 44,
+    "hari": 45,
+    "hi": 46,
+    "hilang_habis": 47,
+    "hospital": 48,
+    "hujan": 49,
+    "jahat": 50,
+    "jalan": 51,
+    "jam": 52,
+    "jangan": 53,
+    "jumpa": 54,
+    "kacau": 55,
+    "kafetaria": 56,
+    "kakak": 57,
+    "kedai": 58,
+    "keluarga": 59,
+    "kereta": 60,
+    "keretapi": 61,
+    "kesakitan": 62,
+    "khabar_baik": 63,
+    "lelaki": 64,
+    "lemak": 65,
+    "lupa": 66,
+    "main": 67,
+    "makan": 68,
+    "mana": 69,
+    "marah": 70,
+    "marah_2": 71,
+    "mari": 72,
+    "mari_2": 73,
+    "masa": 74,
+    "masalah": 75,
+    "minum": 76,
+    "mohon": 77,
+    "mohon_2": 78,
+    "nama": 79,
+    "nasi": 80,
+    "nasi_lemak": 81,
+    "nenek": 82,
+    "panas": 83,
+    "panas_2": 84,
+    "pandai": 85,
+    "pandai_2": 86,
+    "payung": 87,
+    "pen": 88,
+    "pensil": 89,
+    "perempuan": 90,
+    "pergi": 91,
+    "pergi_2": 92,
+    "perlahan": 93,
+    "perlahan_2": 94,
+    "pinjam": 95,
+    "polis": 96,
+    "pukul": 97,
+    "ribut": 98,
+    "sampai": 99,
+    "saudara": 100,
+    "saya": 101,
+    "sejuk": 102,
+    "sekolah": 103,
+    "selamat_pagi": 104,
+    "siapa": 105,
+    "sudah": 106,
+    "suka": 107,
+    "tandas": 108,
+    "tanya": 109,
+    "teh_tarik": 110,
+    "teksi": 111,
+    "terima_kasih": 112,
+    "tidur": 113,
+    "tolong": 114,
+    "tolong_2": 115,
+    "waalaikumussalam": 116
+  },
+  "index_to_label_ms": [
+    "Abang",
+    "Ada",
+    "Adik lelaki",
+    "Adik perempuan",
+    "Air",
+    "Ambil",
+    "Anak",
+    "Anak lelaki",
+    "Anak perempuan",
+    "Apa",
+    "Apa khabar",
+    "Arah",
+    "Assalamualaikum",
+    "Awak",
+    "Ayah",
+    "Baca",
+    "Bagaimana",
+    "Bahasa isyarat",
+    "Baik",
+    "Baik (varian 2)",
+    "Bapa saudara",
+    "Bas",
+    "Bawa",
+    "Belajar",
+    "Beli",
+    "Beli (varian 2)",
+    "Berapa",
+    "Berjalan",
+    "Berlari",
+    "Bila",
+    "Bola",
+    "Boleh",
+    "Bomba",
+    "Buang",
+    "Buat",
+    "Cuaca",
+    "Curi",
+    "Dapat",
+    "Dari",
+    "Datuk",
+    "Duit",
+    "Emak",
+    "Emak saudara",
+    "Esok",
+    "Gambar",
+    "Hari",
+    "Hi",
+    "Hilang habis",
+    "Hospital",
+    "Hujan",
+    "Jahat",
+    "Jalan",
+    "Jam",
+    "Jangan",
+    "Jumpa",
+    "Kacau",
+    "Kafetaria",
+    "Kakak",
+    "Kedai",
+    "Keluarga",
+    "Kereta",
+    "Keretapi",
+    "Kesakitan",
+    "Khabar baik",
+    "Lelaki",
+    "Lemak",
+    "Lupa",
+    "Main",
+    "Makan",
+    "Mana",
+    "Marah",
+    "Marah (varian 2)",
+    "Mari",
+    "Mari (varian 2)",
+    "Masa",
+    "Masalah",
+    "Minum",
+    "Mohon",
+    "Mohon (varian 2)",
+    "Nama",
+    "Nasi",
+    "Nasi lemak",
+    "Nenek",
+    "Panas",
+    "Panas (varian 2)",
+    "Pandai",
+    "Pandai (varian 2)",
+    "Payung",
+    "Pen",
+    "Pensil",
+    "Perempuan",
+    "Pergi",
+    "Pergi (varian 2)",
+    "Perlahan",
+    "Perlahan (varian 2)",
+    "Pinjam",
+    "Polis",
+    "Pukul",
+    "Ribut",
+    "Sampai",
+    "Saudara",
+    "Saya",
+    "Sejuk",
+    "Sekolah",
+    "Selamat pagi",
+    "Siapa",
+    "Sudah",
+    "Suka",
+    "Tandas",
+    "Tanya",
+    "Teh tarik",
+    "Teksi",
+    "Terima kasih",
+    "Tidur",
+    "Tolong",
+    "Tolong (varian 2)",
+    "Waalaikumussalam"
+  ],
+  "entries": [
+    {
+      "id": "abang",
+      "label_ms": "Abang",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/abang.gif"
+    },
+    {
+      "id": "ada",
+      "label_ms": "Ada",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/ada.gif"
+    },
+    {
+      "id": "adik_lelaki",
+      "label_ms": "Adik lelaki",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/adik_lelaki.gif"
+    },
+    {
+      "id": "adik_perempuan",
+      "label_ms": "Adik perempuan",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/adik_perempuan.gif"
+    },
+    {
+      "id": "air",
+      "label_ms": "Air",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/air.gif"
+    },
+    {
+      "id": "ambil",
+      "label_ms": "Ambil",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/ambil.gif"
+    },
+    {
+      "id": "anak",
+      "label_ms": "Anak",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/anak.gif"
+    },
+    {
+      "id": "anak_lelaki",
+      "label_ms": "Anak lelaki",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/anak_lelaki.gif"
+    },
+    {
+      "id": "anak_perempuan",
+      "label_ms": "Anak perempuan",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/anak_perempuan.gif"
+    },
+    {
+      "id": "apa",
+      "label_ms": "Apa",
+      "category": "question",
+      "preview_asset": "assets/sign_previews/apa.gif"
+    },
+    {
+      "id": "apa_khabar",
+      "label_ms": "Apa khabar",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/apa_khabar.gif"
+    },
+    {
+      "id": "arah",
+      "label_ms": "Arah",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/arah.gif"
+    },
+    {
+      "id": "assalamualaikum",
+      "label_ms": "Assalamualaikum",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/assalamualaikum.gif"
+    },
+    {
+      "id": "awak",
+      "label_ms": "Awak",
+      "category": "pronoun",
+      "preview_asset": "assets/sign_previews/awak.gif"
+    },
+    {
+      "id": "ayah",
+      "label_ms": "Ayah",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/ayah.gif"
+    },
+    {
+      "id": "baca",
+      "label_ms": "Baca",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/baca.gif"
+    },
+    {
+      "id": "bagaimana",
+      "label_ms": "Bagaimana",
+      "category": "question",
+      "preview_asset": "assets/sign_previews/bagaimana.gif"
+    },
+    {
+      "id": "bahasa_isyarat",
+      "label_ms": "Bahasa isyarat",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/bahasa_isyarat.gif"
+    },
+    {
+      "id": "baik",
+      "label_ms": "Baik",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/baik.gif"
+    },
+    {
+      "id": "baik_2",
+      "label_ms": "Baik (varian 2)",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/baik_2.gif"
+    },
+    {
+      "id": "bapa_saudara",
+      "label_ms": "Bapa saudara",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/bapa_saudara.gif"
+    },
+    {
+      "id": "bas",
+      "label_ms": "Bas",
+      "category": "transport",
+      "preview_asset": "assets/sign_previews/bas.gif"
+    },
+    {
+      "id": "bawa",
+      "label_ms": "Bawa",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/bawa.gif"
+    },
+    {
+      "id": "belajar",
+      "label_ms": "Belajar",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/belajar.gif"
+    },
+    {
+      "id": "beli",
+      "label_ms": "Beli",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/beli.gif"
+    },
+    {
+      "id": "beli_2",
+      "label_ms": "Beli (varian 2)",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/beli_2.gif"
+    },
+    {
+      "id": "berapa",
+      "label_ms": "Berapa",
+      "category": "question",
+      "preview_asset": "assets/sign_previews/berapa.gif"
+    },
+    {
+      "id": "berjalan",
+      "label_ms": "Berjalan",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/berjalan.gif"
+    },
+    {
+      "id": "berlari",
+      "label_ms": "Berlari",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/berlari.gif"
+    },
+    {
+      "id": "bila",
+      "label_ms": "Bila",
+      "category": "question",
+      "preview_asset": "assets/sign_previews/bila.gif"
+    },
+    {
+      "id": "bola",
+      "label_ms": "Bola",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/bola.gif"
+    },
+    {
+      "id": "boleh",
+      "label_ms": "Boleh",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/boleh.gif"
+    },
+    {
+      "id": "bomba",
+      "label_ms": "Bomba",
+      "category": "occupation",
+      "preview_asset": "assets/sign_previews/bomba.gif"
+    },
+    {
+      "id": "buang",
+      "label_ms": "Buang",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/buang.gif"
+    },
+    {
+      "id": "buat",
+      "label_ms": "Buat",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/buat.gif"
+    },
+    {
+      "id": "cuaca",
+      "label_ms": "Cuaca",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/cuaca.gif"
+    },
+    {
+      "id": "curi",
+      "label_ms": "Curi",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/curi.gif"
+    },
+    {
+      "id": "dapat",
+      "label_ms": "Dapat",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/dapat.gif"
+    },
+    {
+      "id": "dari",
+      "label_ms": "Dari",
+      "category": "preposition",
+      "preview_asset": "assets/sign_previews/dari.gif"
+    },
+    {
+      "id": "datuk",
+      "label_ms": "Datuk",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/datuk.gif"
+    },
+    {
+      "id": "duit",
+      "label_ms": "Duit",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/duit.gif"
+    },
+    {
+      "id": "emak",
+      "label_ms": "Emak",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/emak.gif"
+    },
+    {
+      "id": "emak_saudara",
+      "label_ms": "Emak saudara",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/emak_saudara.gif"
+    },
+    {
+      "id": "esok",
+      "label_ms": "Esok",
+      "category": "time",
+      "preview_asset": "assets/sign_previews/esok.gif"
+    },
+    {
+      "id": "gambar",
+      "label_ms": "Gambar",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/gambar.gif"
+    },
+    {
+      "id": "hari",
+      "label_ms": "Hari",
+      "category": "time",
+      "preview_asset": "assets/sign_previews/hari.gif"
+    },
+    {
+      "id": "hi",
+      "label_ms": "Hi",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/hi.gif"
+    },
+    {
+      "id": "hilang_habis",
+      "label_ms": "Hilang habis",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/hilang_habis.gif"
+    },
+    {
+      "id": "hospital",
+      "label_ms": "Hospital",
+      "category": "place",
+      "preview_asset": "assets/sign_previews/hospital.gif"
+    },
+    {
+      "id": "hujan",
+      "label_ms": "Hujan",
+      "category": "weather",
+      "preview_asset": "assets/sign_previews/hujan.gif"
+    },
+    {
+      "id": "jahat",
+      "label_ms": "Jahat",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/jahat.gif"
+    },
+    {
+      "id": "jalan",
+      "label_ms": "Jalan",
+      "category": "noun_verb",
+      "preview_asset": "assets/sign_previews/jalan.gif"
+    },
+    {
+      "id": "jam",
+      "label_ms": "Jam",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/jam.gif"
+    },
+    {
+      "id": "jangan",
+      "label_ms": "Jangan",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/jangan.gif"
+    },
+    {
+      "id": "jumpa",
+      "label_ms": "Jumpa",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/jumpa.gif"
+    },
+    {
+      "id": "kacau",
+      "label_ms": "Kacau",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/kacau.gif"
+    },
+    {
+      "id": "kafetaria",
+      "label_ms": "Kafetaria",
+      "category": "place",
+      "preview_asset": "assets/sign_previews/kafetaria.gif"
+    },
+    {
+      "id": "kakak",
+      "label_ms": "Kakak",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/kakak.gif"
+    },
+    {
+      "id": "kedai",
+      "label_ms": "Kedai",
+      "category": "place",
+      "preview_asset": "assets/sign_previews/kedai.gif"
+    },
+    {
+      "id": "keluarga",
+      "label_ms": "Keluarga",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/keluarga.gif"
+    },
+    {
+      "id": "kereta",
+      "label_ms": "Kereta",
+      "category": "transport",
+      "preview_asset": "assets/sign_previews/kereta.gif"
+    },
+    {
+      "id": "keretapi",
+      "label_ms": "Keretapi",
+      "category": "transport",
+      "preview_asset": "assets/sign_previews/keretapi.gif"
+    },
+    {
+      "id": "kesakitan",
+      "label_ms": "Kesakitan",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/kesakitan.gif"
+    },
+    {
+      "id": "khabar_baik",
+      "label_ms": "Khabar baik",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/khabar_baik.gif"
+    },
+    {
+      "id": "lelaki",
+      "label_ms": "Lelaki",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/lelaki.gif"
+    },
+    {
+      "id": "lemak",
+      "label_ms": "Lemak",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/lemak.gif"
+    },
+    {
+      "id": "lupa",
+      "label_ms": "Lupa",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/lupa.gif"
+    },
+    {
+      "id": "main",
+      "label_ms": "Main",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/main.gif"
+    },
+    {
+      "id": "makan",
+      "label_ms": "Makan",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/makan.gif"
+    },
+    {
+      "id": "mana",
+      "label_ms": "Mana",
+      "category": "question",
+      "preview_asset": "assets/sign_previews/mana.gif"
+    },
+    {
+      "id": "marah",
+      "label_ms": "Marah",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/marah.gif"
+    },
+    {
+      "id": "marah_2",
+      "label_ms": "Marah (varian 2)",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/marah_2.gif"
+    },
+    {
+      "id": "mari",
+      "label_ms": "Mari",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/mari.gif"
+    },
+    {
+      "id": "mari_2",
+      "label_ms": "Mari (varian 2)",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/mari_2.gif"
+    },
+    {
+      "id": "masa",
+      "label_ms": "Masa",
+      "category": "time",
+      "preview_asset": "assets/sign_previews/masa.gif"
+    },
+    {
+      "id": "masalah",
+      "label_ms": "Masalah",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/masalah.gif"
+    },
+    {
+      "id": "minum",
+      "label_ms": "Minum",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/minum.gif"
+    },
+    {
+      "id": "mohon",
+      "label_ms": "Mohon",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/mohon.gif"
+    },
+    {
+      "id": "mohon_2",
+      "label_ms": "Mohon (varian 2)",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/mohon_2.gif"
+    },
+    {
+      "id": "nama",
+      "label_ms": "Nama",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/nama.gif"
+    },
+    {
+      "id": "nasi",
+      "label_ms": "Nasi",
+      "category": "food",
+      "preview_asset": "assets/sign_previews/nasi.gif"
+    },
+    {
+      "id": "nasi_lemak",
+      "label_ms": "Nasi lemak",
+      "category": "food",
+      "preview_asset": "assets/sign_previews/nasi_lemak.gif"
+    },
+    {
+      "id": "nenek",
+      "label_ms": "Nenek",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/nenek.gif"
+    },
+    {
+      "id": "panas",
+      "label_ms": "Panas",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/panas.gif"
+    },
+    {
+      "id": "panas_2",
+      "label_ms": "Panas (varian 2)",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/panas_2.gif"
+    },
+    {
+      "id": "pandai",
+      "label_ms": "Pandai",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/pandai.gif"
+    },
+    {
+      "id": "pandai_2",
+      "label_ms": "Pandai (varian 2)",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/pandai_2.gif"
+    },
+    {
+      "id": "payung",
+      "label_ms": "Payung",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/payung.gif"
+    },
+    {
+      "id": "pen",
+      "label_ms": "Pen",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/pen.gif"
+    },
+    {
+      "id": "pensil",
+      "label_ms": "Pensil",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/pensil.gif"
+    },
+    {
+      "id": "perempuan",
+      "label_ms": "Perempuan",
+      "category": "noun",
+      "preview_asset": "assets/sign_previews/perempuan.gif"
+    },
+    {
+      "id": "pergi",
+      "label_ms": "Pergi",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/pergi.gif"
+    },
+    {
+      "id": "pergi_2",
+      "label_ms": "Pergi (varian 2)",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/pergi_2.gif"
+    },
+    {
+      "id": "perlahan",
+      "label_ms": "Perlahan",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/perlahan.gif"
+    },
+    {
+      "id": "perlahan_2",
+      "label_ms": "Perlahan (varian 2)",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/perlahan_2.gif"
+    },
+    {
+      "id": "pinjam",
+      "label_ms": "Pinjam",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/pinjam.gif"
+    },
+    {
+      "id": "polis",
+      "label_ms": "Polis",
+      "category": "occupation",
+      "preview_asset": "assets/sign_previews/polis.gif"
+    },
+    {
+      "id": "pukul",
+      "label_ms": "Pukul",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/pukul.gif"
+    },
+    {
+      "id": "ribut",
+      "label_ms": "Ribut",
+      "category": "weather",
+      "preview_asset": "assets/sign_previews/ribut.gif"
+    },
+    {
+      "id": "sampai",
+      "label_ms": "Sampai",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/sampai.gif"
+    },
+    {
+      "id": "saudara",
+      "label_ms": "Saudara",
+      "category": "family",
+      "preview_asset": "assets/sign_previews/saudara.gif"
+    },
+    {
+      "id": "saya",
+      "label_ms": "Saya",
+      "category": "pronoun",
+      "preview_asset": "assets/sign_previews/saya.gif"
+    },
+    {
+      "id": "sejuk",
+      "label_ms": "Sejuk",
+      "category": "adjective",
+      "preview_asset": "assets/sign_previews/sejuk.gif"
+    },
+    {
+      "id": "sekolah",
+      "label_ms": "Sekolah",
+      "category": "place",
+      "preview_asset": "assets/sign_previews/sekolah.gif"
+    },
+    {
+      "id": "selamat_pagi",
+      "label_ms": "Selamat pagi",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/selamat_pagi.gif"
+    },
+    {
+      "id": "siapa",
+      "label_ms": "Siapa",
+      "category": "question",
+      "preview_asset": "assets/sign_previews/siapa.gif"
+    },
+    {
+      "id": "sudah",
+      "label_ms": "Sudah",
+      "category": "adverb",
+      "preview_asset": "assets/sign_previews/sudah.gif"
+    },
+    {
+      "id": "suka",
+      "label_ms": "Suka",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/suka.gif"
+    },
+    {
+      "id": "tandas",
+      "label_ms": "Tandas",
+      "category": "place",
+      "preview_asset": "assets/sign_previews/tandas.gif"
+    },
+    {
+      "id": "tanya",
+      "label_ms": "Tanya",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/tanya.gif"
+    },
+    {
+      "id": "teh_tarik",
+      "label_ms": "Teh tarik",
+      "category": "food",
+      "preview_asset": "assets/sign_previews/teh_tarik.gif"
+    },
+    {
+      "id": "teksi",
+      "label_ms": "Teksi",
+      "category": "transport",
+      "preview_asset": "assets/sign_previews/teksi.gif"
+    },
+    {
+      "id": "terima_kasih",
+      "label_ms": "Terima kasih",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/terima_kasih.gif"
+    },
+    {
+      "id": "tidur",
+      "label_ms": "Tidur",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/tidur.gif"
+    },
+    {
+      "id": "tolong",
+      "label_ms": "Tolong",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/tolong.gif"
+    },
+    {
+      "id": "tolong_2",
+      "label_ms": "Tolong (varian 2)",
+      "category": "verb",
+      "preview_asset": "assets/sign_previews/tolong_2.gif"
+    },
+    {
+      "id": "waalaikumussalam",
+      "label_ms": "Waalaikumussalam",
+      "category": "greeting",
+      "preview_asset": "assets/sign_previews/waalaikumussalam.gif"
+    }
+  ]
+}

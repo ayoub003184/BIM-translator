@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#2563eb">
+    <title>BIMT Web Demo</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="brand">
+        <img src="./bimt_logo_v2.png" alt="BIMT logo" class="logo">
+        <div>
+          <h1>BIMT</h1>
+          <p>Bahasa Isyarat Malaysia translator</p>
+        </div>
+      </header>
+
+      <section class="card intro">
+        <h2>Individual signs</h2>
+        <p id="status" class="status">Loading the browser model…</p>
+        <p class="note">The first visit downloads about 6 MB to this device. The model then runs locally and is cached by the browser.</p>
+      </section>
+
+      <section class="card camera-card">
+        <div class="video-wrap">
+          <video id="camera" autoplay muted playsinline></video>
+          <div class="camera-placeholder" id="placeholder">Camera preview will appear here</div>
+        </div>
+        <div class="controls">
+          <button id="start" class="primary" disabled>Start camera</button>
+          <button id="stop" class="secondary" disabled>Stop camera</button>
+        </div>
+        <p id="capture-status" class="capture-status">Perform one sign, then lower both hands to finish.</p>
+      </section>
+
+      <section class="card result-card" aria-live="polite">
+        <p class="eyebrow">Prediction</p>
+        <div id="prediction" class="prediction">—</div>
+        <div id="translation" class="translation">Waiting for a complete sign</div>
+        <div class="confidence-row"><span>Confidence</span><strong id="confidence">—</strong></div>
+      </section>
+
+      <footer>
+        <span>117 BIM classes</span>
+        <span>Runs on this device</span>
+      </footer>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675469404/holistic.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

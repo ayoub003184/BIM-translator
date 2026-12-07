@@ -1,0 +1,45 @@
+:root {
+  color-scheme: light;
+  --blue: #2563eb;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #dbe4f0;
+  --surface: #ffffff;
+  --background: #f4f7fb;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: radial-gradient(circle at top right, #dbeafe 0, var(--background) 38rem);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.shell { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 36px; }
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.logo { width: 52px; height: 52px; border-radius: 15px; box-shadow: 0 7px 20px #2563eb30; }
+h1, h2, p { margin-top: 0; }
+h1 { margin-bottom: 0; font-size: 28px; letter-spacing: -0.04em; }
+.brand p { margin-bottom: 0; color: var(--muted); font-size: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 14px 40px #1e3a8a0d; padding: 22px; margin-bottom: 16px; }
+h2 { margin-bottom: 4px; font-size: 22px; }
+.status { color: var(--blue); font-weight: 650; margin-bottom: 4px; }
+.note, .capture-status { color: var(--muted); font-size: 13px; margin-bottom: 0; }
+.video-wrap { position: relative; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; border-radius: 15px; background: #0f172a; }
+video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.camera-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #cbd5e1; pointer-events: none; }
+.controls { display: flex; gap: 10px; margin-top: 14px; }
+button { border: 0; border-radius: 11px; padding: 11px 18px; font: inherit; font-weight: 650; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+.primary { background: var(--blue); color: white; }
+.secondary { background: #e8eef8; color: #1e3a8a; }
+.eyebrow { color: var(--muted); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 4px; }
+.prediction { font-size: clamp(28px, 6vw, 46px); font-weight: 800; letter-spacing: -.04em; }
+.translation { color: var(--muted); font-size: 18px; margin: 2px 0 18px; }
+.confidence-row { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); }
+.confidence-row strong { color: var(--ink); }
+footer { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; padding: 0 4px; }
+@media (max-width: 520px) { .shell { width: min(100% - 20px, 760px); padding-top: 16px; } .card { padding: 16px; border-radius: 16px; } }
