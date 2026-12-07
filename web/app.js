@@ -243,24 +243,51 @@ async function onResults(results) {
 
 async function startCamera() {
   if (!state.model) return;
+  let stream = null;
   try {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error("This browser does not support secure camera access. Open the link in Chrome or Safari.");
+    }
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } },
+    });
+    const video = $("camera");
+    video.srcObject = stream;
+    await video.play();
     state.holistic = new Holistic({ locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675469404/${file}` });
     state.holistic.setOptions({ modelComplexity: 1, smoothLandmarks: true, enableSegmentation: false,
       smoothSegmentation: false, refineFaceLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
     state.holistic.onResults(onResults);
-    state.camera = new Camera($("camera"), { width: 640, height: 360,
-      onFrame: async () => { await state.holistic.send({ image: $("camera") }); } });
-    await state.camera.start();
+    state.camera = { stream, stopped: false, frameBusy: false, frameHandle: null };
+    const processFrame = async () => {
+      if (!state.camera || state.camera.stopped) return;
+      if (!state.camera.frameBusy) {
+        state.camera.frameBusy = true;
+        try { await state.holistic.send({ image: video }); }
+        finally { state.camera.frameBusy = false; }
+      }
+      state.camera.frameHandle = requestAnimationFrame(processFrame);
+    };
+    processFrame();
     $("placeholder").hidden = true; $("start").disabled = true; $("stop").disabled = false;
     status("Camera active — inference stays on this device");
   } catch (error) {
-    console.error(error); status("Camera permission or browser support is required.", true);
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    console.error(error);
+    const message = error.name === "NotAllowedError"
+      ? "Camera access was blocked. Open this link in Chrome or Safari and allow camera access."
+      : (error.message || "Camera permission or browser support is required.");
+    status(message, true);
   }
 }
 
 function stopCamera() {
-  const stream = $("camera").srcObject;
-  if (stream) stream.getTracks().forEach(track => track.stop());
+  if (state.camera) {
+    state.camera.stopped = true;
+    if (state.camera.frameHandle) cancelAnimationFrame(state.camera.frameHandle);
+    if (state.camera.stream) state.camera.stream.getTracks().forEach(track => track.stop());
+  }
   $("camera").srcObject = null;
   state.camera = null; state.frames = []; state.capturing = false;
   $("placeholder").hidden = false; $("start").disabled = !state.model; $("stop").disabled = true;
