@@ -24,6 +24,31 @@ const status = (message, error = false) => {
   $("status").style.color = error ? "#b91c1c" : "";
 };
 
+function drawLandmarks(results) {
+  const video = $("camera");
+  const canvas = $("landmarks");
+  if (!video || !canvas || !video.videoWidth || !video.videoHeight) return;
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const draw = (points, color, radius = 3, step = 1) => {
+    if (!points?.length) return;
+    ctx.fillStyle = color;
+    for (let i = 0; i < points.length; i += step) {
+      const point = points[i];
+      ctx.beginPath();
+      ctx.arc(point.x * canvas.width, point.y * canvas.height, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  draw(results.faceLandmarks, "rgba(59, 130, 246, .55)", 1.4, 4);
+  draw(results.poseLandmarks, "#f59e0b", 3, 1);
+  draw(results.leftHandLandmarks, "#22c55e", 4, 1);
+  draw(results.rightHandLandmarks, "#ef4444", 4, 1);
+}
+
 function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
 function median(values) {
   if (!values.length) return 0;
@@ -214,9 +239,16 @@ async function classify(sequence) {
 }
 
 async function onResults(results) {
+  drawLandmarks(results);
   if (state.busy) return;
+  const facePresent = Boolean(results.faceLandmarks && results.faceLandmarks.length);
   const handsPresent = Boolean((results.leftHandLandmarks && results.leftHandLandmarks.length) ||
     (results.rightHandLandmarks && results.rightHandLandmarks.length));
+  if (!state.capturing) {
+    $("capture-status").textContent = handsPresent
+      ? (facePresent ? "Face and hands tracked — perform one sign." : "Hands tracked — move your face into view too.")
+      : (facePresent ? "Face tracked — show your hands to begin." : "Looking for your face and hands…");
+  }
   if (handsPresent) {
     const video = $("camera");
     state.frames.push(matchTrainingAspect(featureVector(results), video.videoWidth, video.videoHeight));
@@ -254,7 +286,16 @@ async function startCamera() {
     });
     const video = $("camera");
     video.srcObject = stream;
+    await new Promise(resolve => {
+      if (video.readyState >= 1) resolve();
+      else video.addEventListener("loadedmetadata", resolve, { once: true });
+    });
     await video.play();
+    const readyUntil = Date.now() + 5000;
+    while ((!video.videoWidth || !video.videoHeight || video.readyState < 2) && Date.now() < readyUntil) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (!video.videoWidth || !video.videoHeight) throw new Error("The camera did not provide usable video frames.");
     state.holistic = new Holistic({ locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/${file}` });
     state.holistic.setOptions({ modelComplexity: 1, smoothLandmarks: true, enableSegmentation: false,
       smoothSegmentation: false, refineFaceLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
