@@ -32,6 +32,8 @@ The repository includes `.github/workflows/deploy-web.yml`, which publishes the
 is permanent and HTTPS, so it can be printed in a QR code. The model files are
 already included under `web/model/`.
 
+After the first deployment, later pushes update the demo automatically.
+
 ## Model conversion
 
 The committed graph was exported from `models/weights/bim_bilstm.keras` with
