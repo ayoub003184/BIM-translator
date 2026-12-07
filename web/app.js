@@ -63,11 +63,14 @@ function matchTrainingAspect(vector, width, height) {
   const output = new Float32Array(vector);
   const groups = [[0, 33, 4], [132, 468, 3], [1536, 21, 3], [1599, 21, 3]];
   for (const [start, count, values] of groups) {
+    let groupPresent = false;
+    for (let i = 0; i < count * values; i += 1) {
+      if (output[start + i] !== 0) { groupPresent = true; break; }
+    }
+    if (!groupPresent) continue;
     for (let i = 0; i < count; i += 1) {
       const index = start + i * values + 1;
-      if (Math.abs(output[index - 1]) + Math.abs(output[index]) > 0) {
-        output[index] = 0.5 + (output[index] - 0.5) * factor;
-      }
+      output[index] = 0.5 + (output[index] - 0.5) * factor;
     }
   }
   return output;
@@ -175,6 +178,7 @@ function normalizedSequence(sequence) {
   const mean = state.preprocessing.normalization_params.mean;
   const std = state.preprocessing.normalization_params.std;
   for (let i = 0; i < transformed.length; i += 1) {
+    transformed[i] = clamp(transformed[i], -10, 10);
     const feature = i % 1662;
     transformed[i] = (transformed[i] - mean[feature]) / (std[feature] < 1e-6 ? 1 : std[feature]);
   }
