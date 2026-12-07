@@ -232,11 +232,24 @@ function normalizedSequence(sequence) {
 
 async function classify(sequence) {
   const normalized = normalizedSequence(resample(sequence, 30));
-  const input = tf.tensor(normalized, [1, 30, 1662], "float32");
+  let input = tf.tensor(normalized, [1, 30, 1662], "float32");
   let output;
   let outputTensors = [];
   try {
-    output = await state.model.executeAsync(input);
+    try {
+      output = await state.model.executeAsync(input);
+    } catch (gpuError) {
+      // Some mobile WebGL implementations cannot execute TensorList/LSTM
+      // graph nodes. Retry the same model on the portable TensorFlow.js CPU
+      // backend before reporting a recognition failure.
+      console.warn("WebGL inference failed; retrying on CPU", gpuError);
+      const switched = await tf.setBackend("cpu");
+      if (!switched) throw gpuError;
+      await tf.ready();
+      input.dispose();
+      input = tf.tensor(normalized, [1, 30, 1662], "float32");
+      output = await state.model.executeAsync(input);
+    }
     outputTensors = Array.isArray(output)
       ? output.filter(tensor => tensor && typeof tensor.data === "function")
       : (output && typeof output.data === "function")
