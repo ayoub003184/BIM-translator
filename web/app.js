@@ -234,11 +234,17 @@ async function classify(sequence) {
   const normalized = normalizedSequence(resample(sequence, 30));
   const input = tf.tensor(normalized, [1, 30, 1662], "float32");
   let output;
+  let outputTensors = [];
   try {
     output = await state.model.executeAsync(input);
-    const tensor = Array.isArray(output) ? output[0] : output;
+    outputTensors = Array.isArray(output)
+      ? output.filter(tensor => tensor && typeof tensor.data === "function")
+      : (output && typeof output.data === "function")
+        ? [output]
+        : Object.values(output || {}).filter(tensor => tensor && typeof tensor.data === "function");
+    const tensor = outputTensors[0];
+    if (!tensor) throw new Error("The browser model returned no prediction tensor.");
     const probabilities = Array.from(await tensor.data());
-    if (Array.isArray(output)) output.forEach(t => t.dispose()); else output.dispose();
     const ranked = probabilities.map((value, index) => ({ value, index })).sort((a, b) => b.value - a.value);
     const best = ranked[0]; const second = ranked[1];
     const confidence = best.value; const margin = confidence - second.value;
@@ -254,6 +260,7 @@ async function classify(sequence) {
     $("prediction").textContent = english || malay;
     $("translation").textContent = english ? `${malay} · ${english}` : malay;
   } finally {
+    outputTensors.forEach(tensor => tensor.dispose());
     input.dispose();
   }
 }
