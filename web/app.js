@@ -255,7 +255,7 @@ async function startCamera() {
     const video = $("camera");
     video.srcObject = stream;
     await video.play();
-    state.holistic = new Holistic({ locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675469404/${file}` });
+    state.holistic = new Holistic({ locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic@0.5.1675471629/${file}` });
     state.holistic.setOptions({ modelComplexity: 1, smoothLandmarks: true, enableSegmentation: false,
       smoothSegmentation: false, refineFaceLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
     state.holistic.onResults(onResults);
